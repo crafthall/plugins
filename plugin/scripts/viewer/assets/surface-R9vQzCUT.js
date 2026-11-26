@@ -1,0 +1,1 @@
+var e=`rounded-[20px] bg-card`,t=`border-transparent bg-card shadow-none`;export{e as n,t};

@@ -1,0 +1,23 @@
+{
+  "name": "crafthall-hq",
+  "displayName": "Crafthall HQ",
+  "version": "0.1.0",
+  "description": "Checks the hygiene and structure of this project's Claude Code agent team (agents, skills, CLAUDE.md): hints with file and line, not a judgement of how good the team is. All 15 checks run offline on this machine: nothing is sent, no account. Run /crafthall-hq:open to open the local dashboard with the team map; add --report for the text report in the chat.",
+  "author": {
+    "name": "Lukasz Pawelczak"
+  },
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "subagents",
+    "claude-md",
+    "lint",
+    "team"
+  ],
+  "icon": "./assets/icon.png",
+  "homepage": "https://github.com/crafthall/plugins#readme",
+  "repository": "https://github.com/crafthall/plugins",
+  "supportUrl": "https://github.com/crafthall/plugins/issues",
+  "documentationUrl": "https://github.com/crafthall/plugins#readme",
+  "privacyPolicyUrl": "https://github.com/crafthall/plugins/blob/main/PRIVACY.md"
+}

@@ -1,0 +1,26 @@
+{
+  "name": "@crafthall/hq",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Crafthall HQ: checks a Claude Code agent team (.claude/agents, skills, CLAUDE.md) – definition errors and checks across agents such as conflicting directives, one-way handoffs and missing boundaries. Verdict first, every hint cites file and line. All 15 checks run on this machine: nothing is sent, no account.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "crafthall-hq": "dist/athena.mjs"
+  },
+  "files": [
+    "dist/athena.mjs",
+    "dist/viewer",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/crafthall/plugins.git"
+  },
+  "homepage": "https://github.com/crafthall/plugins#readme"
+}

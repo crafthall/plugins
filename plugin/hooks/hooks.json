@@ -1,0 +1,18 @@
+{
+  "description": "Crafthall HQ: a one-line welcome in the first new session after install (#642). Silent afterwards.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/welcome.sh"],
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

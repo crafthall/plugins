@@ -1,0 +1,15 @@
+{
+  "name": "crafthall",
+  "description": "Crafthall HQ checks your Claude Code agent team: verdict first, file and line for every hint. The free checks run on your machine.",
+  "owner": {
+    "name": "Crafthall"
+  },
+  "plugins": [
+    {
+      "name": "crafthall-hq",
+      "source": "./plugin",
+      "description": "Checks the hygiene and structure of this project's Claude Code agent team (agents, skills, CLAUDE.md): hints with file and line, not a judgement of how good the team is. All 15 checks run offline on this machine: nothing is sent, no account. Run /crafthall-hq:open to open the local dashboard with the team map; add --report for the text report in the chat.",
+      "version": "0.1.0"
+    }
+  ]
+}
