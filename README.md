@@ -218,6 +218,16 @@ through Claude Code's Bash tool; the MCP server `crafthall-hq` is the same file 
 - **Downloads:** installing the plugin fetches it from GitHub, and `npx` fetches the package from npm. Those services
   apply their own terms.
 
+## Also in this marketplace: Crafthall Optimize
+
+`crafthall-optimize` measures whether one change to your Claude Code setup saves tokens or cost with your tasks still passing. It is a separate plugin with its own folder (`optimize/`), and it does not need Crafthall HQ:
+
+```
+claude plugin install crafthall-optimize --marketplace crafthall/plugins
+```
+
+Source, README and support: https://github.com/crafthall/optimize
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
