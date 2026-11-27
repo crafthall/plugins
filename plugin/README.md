@@ -2,6 +2,8 @@
 
 **Check your Claude Code agent team in one command: a verdict first, then each hint with its file, line and fix. All checks run on your machine. Crafthall HQ sends nothing and you need no account.**
 
+Website: **[crafthall.dev](https://crafthall.dev)** – every check below has its own page there, with a real example, the plugin's output on it and the fix.
+
 ![Crafthall HQ's health dashboard for a five-agent demo team: the verdict "2 things to improve", a health score of 78 out of 100, and the top findings with file, line and fix](assets/dashboard.png)
 
 ## What it checks
@@ -11,26 +13,26 @@ and team docs. It then runs 15 checks on your machine. Seven look for definition
 
 | Check | What it finds |
 |---|---|
-| Missing field | An agent file has no `name` or `description` (Claude Code needs both), or has no persona or tool limit when the rest of the team sets one. A file with no frontmatter at all is reported too, because Claude Code does not load it as a subagent. |
-| Duplicate identity | Two agents share an id or a personal name, so a request can reach either one. |
-| Broken reference | An agent or skill points to a repo path that does not exist. |
-| Persona mismatch | A file calls an agent by a personal name that is not its `persona:`. |
-| Tool mismatch | An agent is told to write files but has no Write or Edit tool. |
-| Broken frontmatter | The frontmatter block is not closed, or one of its lines is not valid YAML, so Claude Code reads no fields from it. |
-| Unknown tool | A `tools:` entry is not a Claude Code tool or an MCP tool. A near miss, such as `Edti`, is flagged as a typo. |
+| [Missing field](https://crafthall.dev/checks/missing-field/) | An agent file has no `name` or `description` (Claude Code needs both), or has no persona or tool limit when the rest of the team sets one. A file with no frontmatter at all is reported too, because Claude Code does not load it as a subagent. |
+| [Duplicate identity](https://crafthall.dev/checks/duplicate-identity/) | Two agents share an id or a personal name, so a request can reach either one. |
+| [Broken reference](https://crafthall.dev/checks/broken-reference/) | An agent or skill points to a repo path that does not exist. |
+| [Persona mismatch](https://crafthall.dev/checks/persona-mismatch/) | A file calls an agent by a personal name that is not its `persona:`. |
+| [Tool mismatch](https://crafthall.dev/checks/tool-mismatch/) | An agent is told to write files but has no Write or Edit tool. |
+| [Broken frontmatter](https://crafthall.dev/checks/invalid-frontmatter/) | The frontmatter block is not closed, or one of its lines is not valid YAML, so Claude Code reads no fields from it. |
+| [Unknown tool](https://crafthall.dev/checks/unknown-tool/) | A `tools:` entry is not a Claude Code tool or an MCP tool. A near miss, such as `Edti`, is flagged as a typo. |
 
 Eight read the whole team at once. They work from the wording of the files, so treat each hint as a lead to check:
 
 | Check | What it finds |
 |---|---|
-| Conflicting directive | Two files give opposite instructions on the same policy. |
-| Cross-team boundary unclear | Files disagree on which agents one team may borrow from another, and for what. |
-| One-way handoff | An agent hands work to another agent whose file never mentions it. |
-| No boundaries defined | The agent file never says what the agent must not do. |
-| Code changes are never verified | An agent that writes code names no test, check or review step and hands its work to no agent that does. |
-| Retry loop without a limit | An agent is told to keep trying until checks pass, with no limit and no point where it hands back. |
-| Failing tests may be skipped or retried | A file allows skipping, disabling, retrying or sleeping around failing tests. |
-| Nobody delegates to this agent | No other agent, skill or team document names the agent, so nothing sends it work. It was off at first and came back after a re-test on 10 public repos where 9 of its 15 hints held up (60%) – a small sample, most of it from one repo, so check each hint. |
+| [Conflicting directive](https://crafthall.dev/checks/conflicting-directive/) | Two files give opposite instructions on the same policy. |
+| [Cross-team boundary unclear](https://crafthall.dev/checks/cross-team-boundary/) | Files disagree on which agents one team may borrow from another, and for what. |
+| [One-way handoff](https://crafthall.dev/checks/one-way-handoff/) | An agent hands work to another agent whose file never mentions it. |
+| [No boundaries defined](https://crafthall.dev/checks/missing-boundaries/) | The agent file never says what the agent must not do. |
+| [Code changes are never verified](https://crafthall.dev/checks/missing-verification/) | An agent that writes code names no test, check or review step and hands its work to no agent that does. |
+| [Retry loop without a limit](https://crafthall.dev/checks/unbounded-retry/) | An agent is told to keep trying until checks pass, with no limit and no point where it hands back. |
+| [Failing tests may be skipped or retried](https://crafthall.dev/checks/flaky-test-loophole/) | A file allows skipping, disabling, retrying or sleeping around failing tests. |
+| [Nobody delegates to this agent](https://crafthall.dev/checks/orphan-agent/) | No other agent, skill or team document names the agent, so nothing sends it work. It was off at first and came back after a re-test on 10 public repos where 9 of its 15 hints held up (60%) – a small sample, most of it from one repo, so check each hint. |
 
 Two more checks – overlapping responsibilities and unclear when to use the agent – are off in this release: in
 testing on public repos too few of their hints held up. The output lists them under "Not
@@ -120,6 +122,12 @@ the page.
 
 **More in Claude Code**
 
+- **Fix from the dashboard.** In the dashboard's Review, **Fix all** sends every hint shown to Claude in the same Claude
+  Code session; tick hints and use **Fix selected**, or use **Fix this** on one hint. The page shows "Claude is fixing…"
+  and blocks a second request until Claude reports back, then runs the check again. Each edit follows your Claude Code
+  permission settings; review each edit before you accept it. Without a Claude Code session behind the page (for
+  example `npx @crafthall/hq --open` in a terminal), the buttons copy a prompt to paste into Claude Code instead. This
+  uses Claude Code's messages between sessions (Claude Code 2.1.224 or later).
 - **Assistant hints (on by default in the report).** After every check with `--report`, `/crafthall-hq:open` asks Claude to review the same files, and the documents
   they point to, once with a fixed, versioned prompt and with read-only tools. The extra hints are labelled "Assistant
   hints" and are never counted in Crafthall HQ's verdict. They are written by a language model, so they can be wrong. They
@@ -191,7 +199,8 @@ through Claude Code's Bash tool; the MCP server `crafthall-hq` is the same file 
   counted.
 - Crafthall HQ changes your files only after you see the diff and confirm. It edits only the `persona:` frontmatter key and, only if you tick it, the "Your name is" line of the body.
   Agent ids are never renamed; commit first, Crafthall HQ does not back up your files. Fixes to the rest of an agent file
-  stay yours: in Claude Code, the plugin asks Claude to offer the first fix and to edit only after you say yes.
+  stay yours: Claude makes them in your Claude Code session – after you say yes to the fix it offers in the chat, or
+  after you click a fix button in the dashboard – and your Claude Code permission settings apply to every edit.
 - It checks the Claude Code format only. A repo with only `AGENTS.md` or Cursor rules gets "format not supported yet"
   (exit 3).
 - It does not check your code, the quality of your prompts in general, or the security of your repository.

@@ -1,6 +1,6 @@
 {
   "name": "@crafthall/hq",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Crafthall HQ: checks a Claude Code agent team (.claude/agents, skills, CLAUDE.md) – definition errors and checks across agents such as conflicting directives, one-way handoffs and missing boundaries. Verdict first, every hint cites file and line. All 15 checks run on this machine: nothing is sent, no account.",
   "license": "MIT",
@@ -22,5 +22,5 @@
     "type": "git",
     "url": "git+https://github.com/crafthall/plugins.git"
   },
-  "homepage": "https://github.com/crafthall/plugins#readme"
+  "homepage": "https://crafthall.dev"
 }
