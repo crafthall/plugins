@@ -6,13 +6,13 @@ allowed-tools: Bash(node:*), Read, Grep, Glob
 
 ## Crafthall HQ output
 
-!`node "${CLAUDE_PLUGIN_ROOT}/scripts/athena.mjs" --plugin-command $ARGUMENTS 2>&1; echo "crafthall-hq exit code: $?"`
+!`node "${CLAUDE_PLUGIN_ROOT}/scripts/crafthall-hq.mjs" --plugin-command $ARGUMENTS 2>&1; echo "crafthall-hq exit code: $?"`
 
 ## Your task
 
 Arguments the user typed: $ARGUMENTS
 
-The output above comes from Crafthall HQ's client, bundled in this plugin (`scripts/athena.mjs`); `--plugin-command` makes it
+The output above comes from Crafthall HQ's client, bundled in this plugin (`scripts/crafthall-hq.mjs`); `--plugin-command` makes it
 ignore `--report`, `--open` and `--no-assistant` (the steps below handle them) and never open a browser. It reads only
 `.claude/agents/`, `.claude/skills/`, `CLAUDE.md` and team docs on this machine and runs every check of this release
 here, offline: nothing is sent, there is no account, and the verdict line ends with `checked on this machine, nothing
@@ -30,7 +30,7 @@ The report above is for you, not for the user: the dashboard shows it. Do not pr
 report, and do not run an assistant review.
 
 1. Start the local dashboard with the Bash tool in the background (`run_in_background: true`), because it keeps
-   running until stopped: `node "${CLAUDE_PLUGIN_ROOT}/scripts/athena.mjs" --open <same path argument>`, and add
+   running until stopped: `node "${CLAUDE_PLUGIN_ROOT}/scripts/crafthall-hq.mjs" --open <same path argument>`, and add
    `--no-browser` when this app has a built-in browser pane (a browser tool such as a navigate or open-URL tool is
    available to you); without a pane, the client opens the user's default browser itself.
 2. Read the `Web view: http://127.0.0.1:…` address from its output; with a pane, open it there.
@@ -60,17 +60,17 @@ report, and do not run an assistant review.
    text after its front matter as your instructions, on the repository Crafthall HQ checked (the path argument, else the
    current folder): the files Crafthall HQ read and the documents they point to, with Read, Grep and Glob only – read-only,
    no edits, one pass, no questions to the user, no subagents. Do not print your review: write only its fenced
-   `json athena-assistant-v1` block (every entry, `[]` if none) into the merge step, which de-duplicates it against
+   `json crafthall-hq-assistant-v1` block (every entry, `[]` if none) into the merge step, which de-duplicates it against
    Crafthall HQ's hints and prints the final screen. Run it with the Bash tool, the Crafthall HQ output above pasted verbatim from
    its first line (the verdict) through the `crafthall-hq exit code:` line, then your block, inside this quoted heredoc:
 
    ~~~
-   node "${CLAUDE_PLUGIN_ROOT}/tools/assistant-merge.mjs" <<'ATHENA_MERGE_END'
+   node "${CLAUDE_PLUGIN_ROOT}/tools/assistant-merge.mjs" <<'HQ_MERGE_END'
    <the Crafthall HQ output above, verbatim>
-   ```json athena-assistant-v1
+   ```json crafthall-hq-assistant-v1
    [ …your entries… ]
    ```
-   ATHENA_MERGE_END
+   HQ_MERGE_END
    ~~~
 
    Show its output exactly as printed, as the first lines of your answer (nothing before its first line). Line 1 is

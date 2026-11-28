@@ -1,8 +1,8 @@
 # Third-party notices
 
-Athena's client is licensed under the MIT License (see [LICENSE](LICENSE)). The local page (`--open`, the `viewer`
+Crafthall HQ's client is licensed under the MIT License (see [LICENSE](LICENSE)). The local page (`--open`, the `viewer`
 folder) includes the third-party components below. Each keeps its own licence. The command-line client
-(`athena.mjs`) contains no third-party code.
+(`crafthall-hq.mjs`) contains no third-party code.
 
 ## Fonts, styles and copied component code
 
@@ -75,7 +75,7 @@ The licences of the packages bundled into `viewer/`, as the build lists them.
 
 The app bundles dependencies which contain the following licenses:
 
-### @crafthall/canon - 0.2.1 (MIT)
+### @crafthall/canon - 0.4.0 (MIT)
 
 MIT License
 

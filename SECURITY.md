@@ -5,7 +5,7 @@
 Please report security problems **privately** through this repository's **Security** tab ("Report a vulnerability",
 GitHub private vulnerability reporting). Do not open a public issue for a vulnerability.
 
-Include the plugin version (`/plugin` in Claude Code, or `node <plugin>/scripts/athena.mjs --version`), what you ran
+Include the plugin version (`/plugin` in Claude Code, or `node <plugin>/scripts/crafthall-hq.mjs --version`), what you ran
 and what happened. We confirm receipt in the report thread, investigate, and publish a fixed version and an advisory
 when a fix is ready. There is no bug bounty.
 

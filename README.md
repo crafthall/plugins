@@ -62,7 +62,7 @@ plugin) or from npm (npx). After that, the check itself needs no network.
 
 ### Claude Code plugin
 
-<!-- athena-install:begin (generated from apps/athena/scripts/install-text.mjs – edit there) -->
+<!-- hq-install:begin (generated from scripts/install-text.mjs – edit there) -->
 One command (Claude Code 2.1.292 or newer – check with `claude --version`):
 
 ```bash
@@ -79,7 +79,7 @@ Older Claude Code – two commands instead of the first one (4 steps):
 claude plugin marketplace add crafthall/plugins
 claude plugin install crafthall-hq@crafthall
 ```
-<!-- athena-install:end -->
+<!-- hq-install:end -->
 
 `claude plugin list` should now show the plugin.
 
@@ -176,6 +176,7 @@ web or in other apps: it reads your local repository and runs `node`.
 | All 15 checks, the gap check and the bench (CLI, plugin, MCP tool, local page) | on your machine | nothing |
 | The dashboard (local page) | a server on `127.0.0.1`, on your machine | nothing; the page talks only to that local server |
 | Before and after (`--save-check`, `compare`) | on your machine | nothing; the file goes where you save it |
+| Optimize tab (local page): the cost comparisons of the free [Crafthall Optimize](https://crafthall.dev/optimize/) plugin, read from `.crafthall/optimize/` in your repository | on your machine | nothing; Crafthall HQ only reads the records, never changes them and never adds them to a check |
 | Welcome line (plugin hook at the start of a new Claude Code session; prints only once) | a shell script on your machine | nothing; it writes one empty file, `welcome-shown`, in Claude Code's data folder for the plugin |
 | Assistant hints (`/crafthall-hq:open` only) | your Claude Code session | what Claude Code sends to its model, under your Claude Code terms (see Privacy) |
 
@@ -184,11 +185,13 @@ installed `git` (`git ls-files` and `git rev-parse`) to list the repo's paths an
 tell whether a referenced path exists.
 
 **No network.** This release has no server, no engine, no sign-in and no telemetry: its code makes no network request.
-The only web addresses in it are the local page on `127.0.0.1` and one link, shown in the bench as the source and
-licence of its example agents (`https://github.com/affaan-m/ECC`, MIT), which Crafthall HQ never opens itself.
+The only web addresses in it are the local page on `127.0.0.1`, one link shown in the bench as the source and
+licence of its example agents (`https://github.com/affaan-m/ECC`, MIT), the link to the Crafthall Optimize page
+(`https://crafthall.dev/optimize/`) on the Optimize tab, and the JSON Schema dialect name inside the Optimize record
+schema (`https://json-schema.org/draft/2020-12/schema`, an identifier); Crafthall HQ never opens any of them itself.
 
-**What the plugin runs:** the command `/crafthall-hq:open` runs `node <plugin>/scripts/athena.mjs` in your project
-through Claude Code's Bash tool; the MCP server `crafthall-hq` is the same file (`athena.mjs mcp`); the welcome hook is
+**What the plugin runs:** the command `/crafthall-hq:open` runs `node <plugin>/scripts/crafthall-hq.mjs` in your project
+through Claude Code's Bash tool; the MCP server `crafthall-hq` is the same file (`crafthall-hq.mjs mcp`); the welcome hook is
 `hooks/welcome.sh`; the assistant step runs `node <plugin>/tools/assistant-merge.mjs`, which only formats text.
 
 ## What Crafthall HQ does not do
@@ -214,7 +217,7 @@ through Claude Code's Bash tool; the MCP server `crafthall-hq` is the same file 
 - **What it reads:** `.claude/agents/*.md` (untracked ones too), `.claude/skills/*/SKILL.md`, `CLAUDE.md`,
   `AGENTS.md`, `docs/organization.md`, `docs/workflow.md`, `docs/orgs/*/README.md` and `docs/orgs/*/how-we-work.md`
   (files over 200 KB are skipped), plus the list of file paths in the repo (tracked files and ignored files on disk)
-  and the current commit id. It reads no other file contents. For the dashboard it also reads `athena.config.json` if
+  and the current commit id. It reads no other file contents. For the dashboard it also reads `crafthall-hq.config.json` if
   present and the portrait images in `.claude/portraits/` (or the folder that config names).
 - **What it writes:** nothing in your repository, unless you ask for it with `--save-check <file>`. The plugin's
   welcome line writes one empty marker file in Claude Code's data folder for the plugin, so it shows only once.

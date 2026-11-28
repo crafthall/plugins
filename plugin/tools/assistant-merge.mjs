@@ -1,21 +1,21 @@
 #!/usr/bin/env node
 // The final screen of `/crafthall-hq:open` with the assistant pass (#556, #534). Shipped in the plugin; needs only node.
 // Claude runs it with Bash(node:*) and a quoted heredoc on stdin:
-//   node "${CLAUDE_PLUGIN_ROOT}/tools/assistant-merge.mjs" <<'ATHENA_MERGE_END'
-//   <the "Athena output" of the command, verbatim, from the verdict line on>
-//   ```json athena-assistant-v1
+//   node "${CLAUDE_PLUGIN_ROOT}/tools/assistant-merge.mjs" <<'HQ_MERGE_END'
+//   <the "Crafthall HQ output" of the command, verbatim, from the verdict line on>
+//   ```json crafthall-hq-assistant-v1
 //   [ … the prompt's entries … ]
 //   ```
-//   ATHENA_MERGE_END
-// Input: everything before the first ```json athena-assistant-v<N> fence is the client's output; the fenced block is the
+//   HQ_MERGE_END
+// Input: everything before the first ```json crafthall-hq-assistant-v<N> fence is the client's output; the fenced block is the
 // assistant's answer. Output (stdout): line 1 = the client's verdict line byte for byte plus
 // ` · assistant: <n> issues (<k> serious)`; then the client's `Issues:` count line (#573) and one list – engine
 // high/medium hints as printed, serious assistant hints (kinds conflict, contract, decision-rights), other assistant
 // hints, engine low notes as printed; then the client's §7 sections Scope (with the `engine:` line), Checks run, Not
-// checked and Next byte for byte (#572), the result-page line, the kept entries as a `json athena-assistant-v<N>` block
+// checked and Next byte for byte (#572), the result-page line, the kept entries as a `json crafthall-hq-assistant-v<N>` block
 // and the --no-assistant note. The verdict class and N are the client's: this script only appends. Exit 2 (message on stderr)
 // when the input has no verdict line or no block. No rule code and no model call: it reads text and compares file:line.
-// The same functions are the measurement's contract (apps/athena/scripts/assistant-pass.mjs re-exports them).
+// The same functions are the measurement's contract (the client's scripts/assistant-pass.mjs re-exports them).
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -24,17 +24,17 @@ export const KINDS = ['conflict', 'method', 'contract', 'decision-rights', 'stal
 /** Kinds shown before the other assistant hints and counted as serious in the verdict-line suffix (#556). */
 export const SERIOUS_KINDS = ['conflict', 'contract', 'decision-rights'];
 
-const FENCE = /^[ \t]*```json[ \t]+athena-assistant-v(\d+)[ \t]*\n([\s\S]*?)\n[ \t]*```/m;
+const FENCE = /^[ \t]*```json[ \t]+crafthall-hq-assistant-v(\d+)[ \t]*\n([\s\S]*?)\n[ \t]*```/m;
 
 /**
  * Parses the machine-readable block of an answer: the first fenced block with the info string
- * `json athena-assistant-v<N>`. Entries that miss a field or carry an unknown kind go to `errors`, not `hints`.
+ * `json crafthall-hq-assistant-v<N>`. Entries that miss a field or carry an unknown kind go to `errors`, not `hints`.
  * @param {string} text
  * @returns {{ version: number | null, hints: { file: string, line: number, quote: string, claim: string, kind: string, fix: string }[], errors: string[] }}
  */
 export function parseAssistantBlock(text) {
   const m = FENCE.exec(text);
-  if (!m) return { version: null, hints: [], errors: ['no ```json athena-assistant-v<N> block'] };
+  if (!m) return { version: null, hints: [], errors: ['no ```json crafthall-hq-assistant-v<N> block'] };
   const version = Number(m[1]);
   let data;
   try {
@@ -134,7 +134,7 @@ export const NO_ASSISTANT_NOTE = '/crafthall-hq:open --report --no-assistant ski
 /** A client verdict line (engine or offline mode): `OK – …` or `N thing(s) to improve…`. */
 export const VERDICT = /^(OK – |\d+ things? to improve)/;
 const RESULT = /^(Your result is stored for |Result page: not created)/;
-/** The client's count line above the hint list (`listHeading` in @spark/athena-client/verdict, #573). */
+/** The client's count line above the hint list (`listHeading` in @spark/crafthall-hq-client/verdict, #573). */
 export const LIST_HEADING = /^Issues: \d+ things? to improve/;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -150,7 +150,7 @@ const assistantLines = (h, i) => [`A${i + 1}. [assistant · ${h.kind}] ${h.file}
  */
 export function splitInput(text) {
   const t = text.replace(/\r\n/g, '\n');
-  const m = /^[ \t]*```json[ \t]+athena-assistant-v\d+/m.exec(t);
+  const m = /^[ \t]*```json[ \t]+crafthall-hq-assistant-v\d+/m.exec(t);
   const cli = (m ? t.slice(0, m.index) : t).replace(/^\s*\n/, '');
   return { cli, answer: m ? t.slice(m.index) : '' };
 }
@@ -191,7 +191,7 @@ export function sectionLines(cliLines) {
 /**
  * The final screen from the client's output and the assistant's answer.
  * @param {string} cliText the client's output, verdict line first
- * @param {string} answer  text holding the `json athena-assistant-v<N>` block
+ * @param {string} answer  text holding the `json crafthall-hq-assistant-v<N>` block
  * @returns {{ lines: string[], kept: object[], dropped: object[], errors: string[] }}
  */
 export function mergeScreen(cliText, answer) {
@@ -223,7 +223,7 @@ export function mergeScreen(cliText, answer) {
     if (result) lines.push(result);
   }
   const entries = kept.length ? ['[', ...kept.map((h, i) => `  ${JSON.stringify(h)}${i < kept.length - 1 ? ',' : ''}`), ']'] : ['[]'];
-  lines.push('', '```json athena-assistant-v' + parsed.version, ...entries, '```');
+  lines.push('', '```json crafthall-hq-assistant-v' + parsed.version, ...entries, '```');
   if (!kept.length) lines.push('No further hints from this review.');
   if (parsed.errors.length) lines.push(`Skipped assistant entries: ${parsed.errors.join('; ')}.`);
   lines.push(NO_ASSISTANT_NOTE);
@@ -243,7 +243,7 @@ if (isMain()) {
   try {
     console.log(mergeScreen(cli, answer).lines.join('\n'));
   } catch (e) {
-    console.error(`assistant-merge: ${e instanceof Error ? e.message : e}. Input: the Crafthall HQ output from the verdict line on, then the \`\`\`json athena-assistant-v1 block, on stdin.`);
+    console.error(`assistant-merge: ${e instanceof Error ? e.message : e}. Input: the Crafthall HQ output from the verdict line on, then the \`\`\`json crafthall-hq-assistant-v1 block, on stdin.`);
     process.exit(2);
   }
 }

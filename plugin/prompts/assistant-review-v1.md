@@ -1,7 +1,7 @@
 ---
-name: athena-assistant-review
+name: crafthall-hq-assistant-review
 version: 1
-sha256: 653ba4b6881e77fa762ff3a5786c20f8f78989666f7f1473eba4f5be247ba552
+sha256: 1a1ee536534c1f321367dec70619e1235b3384b0fb8e762dc7768c80534865ad
 ---
 Review the Claude Code agent team defined in this repository. One read-only pass: change no file, run nothing that
 changes anything, ask no follow-up questions.
@@ -28,7 +28,7 @@ For every problem:
 - The fix is one concrete edit: which file, and what to add or change.
 
 Answer with exactly two parts, nothing before them:
-1. A fenced code block whose info string is `json athena-assistant-v1`, holding a JSON array of objects
+1. A fenced code block whose info string is `json crafthall-hq-assistant-v1`, holding a JSON array of objects
    {"file": path from the repository root, "line": number, "quote": string, "claim": one sentence on what goes
    wrong, "kind": "conflict" | "method" | "contract" | "decision-rights" | "stale" | "overlap" | "handoff",
    "fix": string}. Use [] when nothing important is found.
