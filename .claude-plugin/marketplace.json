@@ -8,20 +8,20 @@
     {
       "name": "crafthall-hq",
       "source": "./plugin",
-      "description": "Checks the hygiene and structure of this project's Claude Code agent team (agents, skills, CLAUDE.md): hints with file and line, not a judgement of how good the team is. All 15 checks run offline on this machine: nothing is sent, no account. Run /crafthall-hq:open to open the local dashboard with the team map; add --report for the text report in the chat.",
-      "version": "0.4.0"
+      "description": "Checks the hygiene and structure of this project's Claude Code agent team (agents, skills, CLAUDE.md, settings, hooks, MCP servers, commands): hints with file and line, not a judgement of how good the team is. All 24 checks run offline on this machine: nothing is sent, no account. Run /crafthall-hq:open to open the local dashboard with the team map; add --report for the text report in the chat. Includes Crafthall Optimize (/crafthall-hq:optimize-usage, -compare) and Crafthall Canon (/crafthall-hq:canon-check and its skills); no other plugin to install.",
+      "version": "0.5.0"
     },
     {
       "name": "crafthall-optimize",
       "source": "./optimize",
       "description": "Count your Claude Code token use, get ranked fixes to try (estimated, not measured), and measure one setup change with paired runs of your own tasks.",
-      "version": "0.4.0"
+      "version": "0.5.0"
     },
     {
       "name": "crafthall-canon",
       "source": "./canon",
       "description": "One documentation folder per product (docs/crafthall/canon/<id>/): start it, draft it from the repository, keep it current in every change, and check it with /crafthall-canon:check – what is missing, stale or inconsistent. Runs on this machine: no network, no account, works without Crafthall HQ.",
-      "version": "0.4.0"
+      "version": "0.5.0"
     }
   ]
 }

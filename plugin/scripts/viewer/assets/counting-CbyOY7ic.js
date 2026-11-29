@@ -1,0 +1,1 @@
+function e(e,t,n=`${t}s`){return`${e.toLocaleString(`en-US`)} ${e===1?t:n}`}function t(t,n,r){let i=t-n-r,a=[`${n} shown below`,...r?[`${e(r,`needs`,`need`)} a Pro key`]:[],...i>0?[`${i} over the engine's list limit`]:[]];return`${e(t,`hint`)}: ${a.join(`, `)}.`}function n(e,t){return t===e?e?`all shown`:`none`:`${t} shown`}export{e as n,n as r,t};

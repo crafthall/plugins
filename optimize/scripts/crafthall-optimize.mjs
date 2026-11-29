@@ -1772,8 +1772,35 @@ function laterOnChain(root, children, requestKeyOf, indexOfKey) {
 }
 var emptyTranscriptStats = () => ({ sessions: 0, records: 0, unknownRecords: 0, malformedLines: 0 });
 
-// ../../libs/optimize-engine/src/model-weights.ts
+// ../../libs/optimize-engine/src/context-cost.ts
 var CHARS_PER_TOKEN = 4;
+var ROOT_INSTRUCTIONS = /^(?:CLAUDE\.md|CLAUDE\.local\.md|\.claude\/CLAUDE\.md)$/;
+var RULE = /^\.claude\/rules\/.+\.md$/i;
+function frontmatterFields(text) {
+  const fields = /* @__PURE__ */ new Map();
+  const lines = text.split(/\r?\n/);
+  if (lines[0]?.trim() !== "---") return { fields, bodyStart: 0 };
+  let key = null;
+  for (let i = 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (l.trim() === "---") return { fields, bodyStart: lines.slice(0, i + 1).join("\n").length + 1 };
+    const m = /^([A-Za-z][\w-]*)\s*:\s*(.*)$/.exec(l);
+    if (m) {
+      key = m[1];
+      const v = m[2].trim();
+      fields.set(key, { value: /^[>|][-+]?$/.test(v) ? "" : v.replace(/^["']|["']$/g, ""), line: i + 1 });
+    } else if (key && /^\s+\S/.test(l)) {
+      const f = fields.get(key);
+      f.value = f.value ? `${f.value} ${l.trim()}` : l.trim();
+    }
+  }
+  return { fields, bodyStart: text.length };
+}
+function isAlwaysLoadedPath(path, text) {
+  return ROOT_INSTRUCTIONS.test(path) || RULE.test(path) && !frontmatterFields(text).fields.has("paths");
+}
+
+// ../../libs/optimize-engine/src/model-weights.ts
 var NEW_TOKENIZER_FACTOR = 1.3;
 var DEFAULT_MODEL_WEIGHTS = { read: 0.1, tokenizer: 1 };
 function parseModelId(model) {
@@ -1860,7 +1887,7 @@ var parseJson = (text) => {
 };
 var SETTINGS_FILES = [".claude/settings.json", ".claude/settings.local.json"];
 var isMarkdown = (p) => /\.md$/i.test(p);
-var isAlwaysLoaded = (f) => /^(?:CLAUDE\.md|CLAUDE\.local\.md|\.claude\/CLAUDE\.md)$/.test(f.path) || /^\.claude\/rules\/.+\.md$/.test(f.path) && !frontmatter(f.text).has("paths");
+var isAlwaysLoaded = (f) => isAlwaysLoadedPath(f.path, f.text);
 var MODEL_ID3 = /^[A-Za-z0-9][A-Za-z0-9._\-[\]]{0,63}$/;
 var readWeight = (r) => modelWeights(r.model).read;
 var requestUnits = (r) => r.input * TOKEN_WEIGHTS.input + r.write5m * TOKEN_WEIGHTS.write5m + r.write1h * TOKEN_WEIGHTS.write1h + r.read * readWeight(r) + r.output * TOKEN_WEIGHTS.output;
@@ -2710,7 +2737,7 @@ var PRODUCT_NAME = "Crafthall Optimize";
 var PLUGIN_ID = "crafthall-optimize";
 var COMMAND_PREFIX = `/${PLUGIN_ID}:`;
 var BIN_NAME = "crafthall-optimize";
-var CLI_VERSION = "0.4.0";
+var CLI_VERSION = "0.5.0";
 var RELEASE_LABEL = "beta";
 var DISPLAY_VERSION = RELEASE_LABEL ? `${CLI_VERSION} ${RELEASE_LABEL}` : CLI_VERSION;
 var REPO_URL = "https://github.com/crafthall/optimize";
@@ -2956,6 +2983,7 @@ var API_KEY_ENV = "ANTHROPIC_API_KEY";
 var SUBSCRIPTION_NOTICE = "Runs count against your plan's limits; Anthropic's plan limits assume ordinary, individual use.";
 var KEY_SET_IN_SUBSCRIPTION = `Warning: ${API_KEY_ENV} is set in your environment. A \`claude -p\` run always uses that key when it is set, so these runs would be billed to that key's API account, not counted against your Claude plan. Unset it for these runs to use your Claude login, or use --auth api-key.`;
 var KEY_SET_REFUSAL = `${KEY_SET_IN_SUBSCRIPTION} Refused: unset the key or use --auth api-key.`;
+var API_KEY_RUNS_NOTE = (billing) => `Note: your billing mode is ${billing}, but these runs use --auth api-key (the default), so their cost is billed to your ${API_KEY_ENV} and labelled API billing. Add --auth subscription to run them on your own Claude login.`;
 function claudeArgs(opts) {
   return [...opts.auth === "subscription" ? [] : ["--bare"], "-p", "--output-format", "json", "--max-budget-usd", String(opts.maxBudgetUsd)];
 }
@@ -3096,7 +3124,7 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
   if (auth === "subscription") {
     planOut(`Auth: your own Claude login (--auth subscription). ${SUBSCRIPTION_NOTICE}`);
     if (deps.hasEnv(API_KEY_ENV)) planOut(KEY_SET_IN_SUBSCRIPTION);
-  }
+  } else if (billing === "subscription" || billing === "credits") planOut(API_KEY_RUNS_NOTE(billing));
   const configuredModels = { baseline: armModel(configured.baseline), changed: armModel(configured.changed) };
   for (const l of formatPlan(plan, { fixtures: fixtures.length, runsPerTask, maxRuns, labels, configuredModels, metric })) planOut(l);
   if (values["plan-only"]) {

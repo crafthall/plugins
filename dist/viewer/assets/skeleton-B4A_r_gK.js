@@ -1,1 +1,0 @@
-import{i as e,l as t,u as n}from"./x-BhYf1SY5.js";n();var r=e();function i({className:e,...n}){return(0,r.jsx)(`div`,{"data-slot":`skeleton`,"aria-hidden":`true`,className:t(`rounded-md bg-muted motion-safe:animate-pulse`,e),...n})}export{i as t};

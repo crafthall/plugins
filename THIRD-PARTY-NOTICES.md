@@ -15,6 +15,12 @@ not name them.
 | Tailwind CSS (compiled styles, including its preflight) | 4.3.5 | MIT | Copyright (c) Tailwind Labs, Inc. | viewer CSS |
 | shadcn/ui (component code adapted in the design system) | copied source | MIT | Copyright (c) 2023 shadcn | viewer JS |
 
+## Storybook avatar images
+
+The painted agent portraits of the "Storybook" avatar pack (`viewer/assets/*.webp`, twelve images) are AI-generated
+illustrations. No copyright is claimed. Provided as is; you may use them freely. Not part of the MIT licence grant.
+Concerns about an image: open an issue at https://github.com/crafthall/plugins/issues and it will be removed.
+
 ### shadcn/ui (MIT License)
 
 ```text
@@ -75,7 +81,7 @@ The licences of the packages bundled into `viewer/`, as the build lists them.
 
 The app bundles dependencies which contain the following licenses:
 
-### @crafthall/canon - 0.4.0 (MIT)
+### @crafthall/canon - 0.5.0 (MIT)
 
 MIT License
 

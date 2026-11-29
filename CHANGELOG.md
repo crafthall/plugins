@@ -2,6 +2,10 @@
 
 Every release of the Crafthall HQ plugin and command-line client, newest first.
 
+## 0.5.0 – 2026-11-29
+
+- Crafthall 0.5.0: Crafthall HQ, Crafthall Optimize and Crafthall Canon 0.5.0, released together.
+
 ## 0.4.0 – 2026-11-28
 
 - Crafthall 0.4.0: Crafthall HQ, Crafthall Optimize and Crafthall Canon 0.4.0, released together.
