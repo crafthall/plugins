@@ -2,7 +2,7 @@
 name: hub-check
 description: Check a Crafthall Canon hub for consistency (the canon check, then a read of the pages against each other and the code) – use when someone asks to check a hub or whether its docs are current.
 ---
-<!-- Generated from Crafthall Canon 0.5.0 plugin/skills/hub-check/SKILL.md by the Crafthall HQ build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Canon 0.6.0 plugin/skills/hub-check/SKILL.md by the Crafthall build: edit the source, not this copy. -->
 
 # Canon check (consistency)
 
@@ -16,7 +16,7 @@ Input: one product id or all products (one folder each in the hub folder, `docs/
 
 Run the hub check and read its output:
 
-- from the Claude Code plugin `crafthall-hq`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/hub.mjs" --plugin-name crafthall-hq check <id>` (or `--all`); the user can run the same as `/crafthall-hq:canon-check`;
+- from the Claude Code plugin `crafthall`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/hub.mjs" --plugin-name crafthall check <id>` (or `--all`); the user can run the same as `/crafthall:canon-check`;
 - in a repository with the package: `canon check <id>|--all` (add `--json` for the full report); a repository may wrap it in its own script – use the wrapper when its agent rules say so.
 
 Exit 0 = no problem, 1 = problems (each fails), 2 = usage error, 3 = internal error. A line `Upkeep is paused (upkeep: paused in …)` means the hub's upkeep is paused: still check and report, but do not fix stale pages in §3 – list them under "Left for a person". Fix every problem before §2, and never weaken the check to make it pass. Findings (`missing`, `stale`, `inconsistent`) do not fail the check; drafts stay findings until a person confirms the page.
@@ -34,6 +34,7 @@ Read the hub README, every `business-product/` page, `architecture-engineering/o
 | S5 | `overview.md` (what, for whom, stage) | `value-proposition.md` and the README status |
 | S6 | The newest README changelog line | `git log --since=<that date> --oneline -- <the product's paths>` |
 | S7 | A number or date on two pages | the page that owns the topic (one topic, one page) |
+| S8 | A `current` use case in `use-cases.md` | its Acceptance still matches what its features do, and its Verified by names a test that exists |
 
 A finding is a concrete conflict between two sources, never a style remark: **where** (`docs/crafthall/canon/<id>/<page>.md:<line>`), **conflict** (quote both sides with their source), **severity** (high: a wrong status, gate, scope, price or claim a reader would act on; medium: a stale fact or broken cross-reference; low: misleading wording), **fix** (the edit, and who decides).
 

@@ -1,0 +1,1 @@
+var e=`crafthall:state:v1`;function t(e,t){return e.getItem(t)}function n(e,t,n){e.setItem(t,n)}function r(e,t){e.removeItem(t)}function i(e){try{let n=t(window.localStorage,e);return n?JSON.parse(n):void 0}catch{return}}function a(e,t){try{return n(window.localStorage,e,JSON.stringify(t)),!0}catch{return!1}}export{n as a,r as i,t as n,a as o,i as r,e as t};

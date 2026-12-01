@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// ../../libs/optimize-engine/src/schema.ts
+// ../../libs/crafthall-optimize-engine/src/schema.ts
 var SCHEMA_VERSION = "1.5.0";
 var SCHEMA_ID = "urn:crafthall:optimize:record:v1";
 var SEMVER = "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$";
@@ -246,7 +246,7 @@ var recordSchemaV1 = {
   }
 };
 
-// ../../libs/optimize-engine/src/validate.ts
+// ../../libs/crafthall-optimize-engine/src/validate.ts
 var SUPPORTED = /* @__PURE__ */ new Set([
   "$schema",
   "$id",
@@ -353,7 +353,7 @@ function validateRecord(value) {
 }
 var formatErrors = (errors) => errors.map((e) => `${e.path || "/"}: ${e.message}`).join("; ");
 
-// ../../libs/optimize-engine/src/privacy.ts
+// ../../libs/crafthall-optimize-engine/src/privacy.ts
 var ABSOLUTE_PATH = /(?:^|[\s"'=:(,;])(?:\/(?![a-z][a-z0-9-]*(?:$|[\s"'`),;:!?]|\.(?![A-Za-z0-9])))(?=[A-Za-z0-9._-])|~[\\/]|[A-Za-z]:[\\/]|\\\\[A-Za-z0-9])/;
 var SECRET_PATTERNS = [
   /sk-ant-[A-Za-z0-9_-]{8,}/,
@@ -486,7 +486,7 @@ function toRepoRelativePath(path, repoRoot) {
   return full.slice(root.length).join("/");
 }
 
-// ../../libs/optimize-engine/src/fixture-config.ts
+// ../../libs/crafthall-optimize-engine/src/fixture-config.ts
 var HOOK_SETTINGS_FILES = [".claude/settings.json", ".claude/settings.local.json"];
 var MCP_FILE = ".mcp.json";
 var FIXTURE_CONFIG_FILES = [...HOOK_SETTINGS_FILES, MCP_FILE];
@@ -542,7 +542,7 @@ function fixtureConfigWarning(r, bin) {
   ];
 }
 
-// ../../libs/optimize-engine/src/hash.ts
+// ../../libs/crafthall-optimize-engine/src/hash.ts
 var K = new Uint32Array([
   1116352408,
   1899447441,
@@ -668,7 +668,7 @@ function contentHash(content, salt) {
   return salt ? `sha256-salted:${sha256Hex(`${salt}\0${content}`)}` : `sha256:${sha256Hex(content)}`;
 }
 
-// ../../libs/optimize-engine/src/records.ts
+// ../../libs/crafthall-optimize-engine/src/records.ts
 var METRICS = ["tokens", "cost"];
 var RecordSchemaError = class extends Error {
   constructor(errors) {
@@ -751,7 +751,7 @@ function newerMinor(version) {
 var serializeRecord = (record) => `${JSON.stringify(record, null, 2)}
 `;
 
-// ../../libs/optimize-engine/src/redact.ts
+// ../../libs/crafthall-optimize-engine/src/redact.ts
 var SHARE_SAFE_PATHS = /* @__PURE__ */ new Set([
   "CLAUDE.md",
   "CLAUDE.local.md",
@@ -813,7 +813,7 @@ function redactRecord(record, options2) {
   return assertStorable(redacted, { identities: options2.identities });
 }
 
-// ../../libs/optimize-engine/src/labels.ts
+// ../../libs/crafthall-optimize-engine/src/labels.ts
 var BILLING_MODES = ["api", "subscription", "credits"];
 var isBillingMode = (v) => typeof v === "string" && BILLING_MODES.includes(v);
 var COST_LABEL_NAMES = {
@@ -827,7 +827,7 @@ var ESTIMATED_NOT_MEASURED = "estimated, not measured";
 var ESTIMATED_NOT_MEASURABLE = "estimated, not measurable";
 var SUBSCRIPTION_QUALIFIER = "On a Pro, Max or Ultra plan a saving is plan capacity, not money; it does not lower your subscription price.";
 var MEASURING_QUALIFIER = "Comparisons run on your own Claude account and use your tokens or plan capacity; the expected cost is shown before anything runs.";
-var SCOPE_QUALIFIER = "Results hold for your tasks, model and Claude Code version; re-measure after updates.";
+var SCOPE_QUALIFIER = "Results hold for your fixtures, model and Claude Code version; re-measure after updates.";
 function costLabelText(code) {
   if (code === "subscription-capacity") return `${COST_LABEL_NAMES[code]} valued at API list price, not money you pay \u2013 ${CLIENT_SIDE_ESTIMATE}`;
   return `${COST_LABEL_NAMES[code]} \u2013 ${CLIENT_SIDE_ESTIMATE}`;
@@ -930,7 +930,7 @@ function enforceClaims(lines, ctx) {
   return lines;
 }
 
-// ../../libs/optimize-engine/src/store.ts
+// ../../libs/crafthall-optimize-engine/src/store.ts
 var STORE_DIR = ".crafthall/optimize";
 var STORE_GITIGNORE = "# Crafthall Optimize local store (fixtures and comparison records). Never commit it.\n*\n";
 var join = (...parts) => parts.map((p, i) => i === 0 ? p.replace(/[\\/]+$/, "") : p.replace(/^[\\/]+|[\\/]+$/g, "")).join("/");
@@ -1013,7 +1013,7 @@ function writeBilling(fs, repoRoot, mode) {
 `);
 }
 
-// ../../libs/optimize-engine/src/fixtures.ts
+// ../../libs/crafthall-optimize-engine/src/fixtures.ts
 var FIXTURE_DEFAULTS = { commit: "HEAD", timeoutMin: 15, maxBudgetUsd: 0.5 };
 var CAP_MAX = { timeoutMin: 240, maxBudgetUsd: 100 };
 var NAME2 = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -1074,7 +1074,7 @@ var describeFixture = (f) => ({
   createdAt: f.createdAt
 });
 
-// ../../libs/optimize-engine/src/stats.ts
+// ../../libs/crafthall-optimize-engine/src/stats.ts
 var ALPHA = 0.05;
 var POWER = 0.8;
 var BOOTSTRAP_RESAMPLES = 1e4;
@@ -1249,7 +1249,7 @@ function paybackMonths(expectedCost, estimatedSaving, monthlyVolume) {
   return expectedCost / (estimatedSaving * monthlyVolume);
 }
 
-// ../../libs/optimize-engine/src/compare.ts
+// ../../libs/crafthall-optimize-engine/src/compare.ts
 var nonNeg = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
 var int = (v) => Math.round(nonNeg(v));
 var MODEL_ID = /^[0-9A-Za-z.:@_-]{1,128}$/;
@@ -1378,7 +1378,7 @@ function planComparison(input) {
   const mde = intervalPossible ? plannedMde(cv, nPerArm, K2) : 1;
   const mdeMeasured = intervalPossible ? measuredSavingMdeT(cv, nPerArm, planDegreesOfFreedom(nPerArm, K2)) : 1;
   const payback = intervalPossible ? paybackMonths(expectedCostUsd, mde, input.monthlyVolume) : null;
-  const refusal = !intervalPossible ? `no interval and no verdict are possible: every task needs at least 2 runs per arm (--runs-per-arm \u2265 2 and --max-runs \u2265 ${4 * input.fixtures.length}); the result could only be "not enough evidence". Raise them, or --force` : payback === null ? "the payback horizon is unknown: pass --monthly-volume <usd> (your monthly Claude spend) or --force" : payback > PAYBACK_LIMIT_MONTHS ? `the measurement would take ${payback.toFixed(1)} months to pay back (limit ${PAYBACK_LIMIT_MONTHS}); use fewer runs, a larger change, or --force` : null;
+  const refusal = !intervalPossible ? `no interval and no verdict are possible: every fixture needs at least 2 runs per arm (--runs-per-arm \u2265 2 and --max-runs \u2265 ${4 * input.fixtures.length}); the result could only be "not enough evidence". Raise them, or --force` : payback === null ? "the payback horizon is unknown: pass --monthly-volume <usd> (your monthly Claude spend) or --force" : payback > PAYBACK_LIMIT_MONTHS ? `the measurement would take ${payback.toFixed(1)} months to pay back (limit ${PAYBACK_LIMIT_MONTHS}); use fewer runs, a larger change, or --force` : null;
   return { nPerArm, fullNPerArm, totalRuns: schedule.length, cv, cvAssumed, mde, mdeMeasured, expectedCostUsd, expectedCostIsUpperBound: true, paybackMonths: payback, capped: schedule.length > input.maxRuns, intervalPossible, refusal };
 }
 var pct = (x, digits = 1) => `${(100 * x).toFixed(digits)}%`;
@@ -1387,9 +1387,9 @@ function formatPlan(plan, opts) {
   const label = costLabelText(opts.labels.measurementCost);
   const tokens2 = opts.metric === "tokens";
   const saving = tokens2 ? "saving in token use" : "saving";
-  const noInterval = `  planned MDE:      none \u2013 some task gets fewer than 2 runs per arm, so no confidence interval and no verdict but "not enough evidence" are possible`;
+  const noInterval = `  planned MDE:      none \u2013 some fixture gets fewer than 2 runs per arm, so no confidence interval and no verdict but "not enough evidence" are possible`;
   const lines = [
-    `Plan: ${plan.totalRuns} runs (${opts.runsPerTask} per arm per task \xD7 ${opts.fixtures} task${opts.fixtures === 1 ? "" : "s"} \xD7 2 arms), interleaved, every run cold`,
+    `Plan: ${plan.totalRuns} runs (${opts.runsPerTask} per arm per fixture \xD7 ${opts.fixtures} fixture${opts.fixtures === 1 ? "" : "s"} \xD7 2 arms), interleaved, every run cold`,
     ...plan.intervalPossible ? [
       `  planned MDE:      ${pct(plan.mde)} ${saving} detectable at n = ${plan.nPerArm} per arm (CV ${plan.cv.toFixed(2)}${tokens2 ? " of token use per run" : ""}${plan.cvAssumed ? ", assumed \u2013 no pilot" : ""}; \u03B1 0.05; t-based, \u2248 80% power): the 95% CI excludes 1.0`,
       `  measured saving:  ${pct(plan.mdeMeasured)} ${saving} needed for a "measured saving" verdict (CI upper bound \u2264 ${VERDICT_THRESHOLDS.provenUpper.toFixed(2)}) at the same n (t-based, \u2248 80% power)`
@@ -1470,8 +1470,8 @@ function capVerdictForStop(code, stop) {
 function verdictText(code, ratio, ci, pairedRuns, status, stop, metric) {
   const tokens2 = metric === "tokens";
   const measured = `measured on ${pairedRuns} runs of your fixtures${status === "incomplete" ? stop === "interrupted" ? ", incomplete \u2013 interrupted" : ", incomplete" : ""}`;
-  if (ratio === null) return `Not enough evidence: no task has a counted run in both arms (${measured}).`;
-  if (ci === null) return `Not enough evidence: at least 2 counted runs per arm in every task are needed for an interval; ${metricWord(metric)} ratio ${fmt(ratio)} (${measured}).`;
+  if (ratio === null) return `Not enough evidence: no fixture has a counted run in both arms (${measured}).`;
+  if (ci === null) return `Not enough evidence: at least 2 counted runs per arm in every fixture are needed for an interval; ${metricWord(metric)} ratio ${fmt(ratio)} (${measured}).`;
   const shown2 = printedCi(ci);
   const body = `${ratioText(ratio, ci, metric)}, ${measured}`;
   const inTokens = tokens2 ? " in token use" : "";
@@ -1519,7 +1519,7 @@ function formatReport(record, opts = {}) {
   const tokens2 = recordMetric(record) === "tokens";
   if (tokens2) {
     lines.push(
-      result.costRatio !== null && result.ci95 !== null ? `  token ratio:      ${result.costRatio.toFixed(3)} changed \xF7 baseline, 95% CI ${result.ci95[0].toFixed(3)}\u2013${result.ci95[1].toFixed(3)} (geometric mean of token use per run, task-stratified bootstrap with a Welch floor)` : result.costRatio !== null ? `  token ratio:      ${result.costRatio.toFixed(3)} changed \xF7 baseline, no interval (a task arm has fewer than 2 counted runs)` : "  token ratio:      not computable"
+      result.costRatio !== null && result.ci95 !== null ? `  token ratio:      ${result.costRatio.toFixed(3)} changed \xF7 baseline, 95% CI ${result.ci95[0].toFixed(3)}\u2013${result.ci95[1].toFixed(3)} (geometric mean of token use per run, fixture-stratified bootstrap with a Welch floor)` : result.costRatio !== null ? `  token ratio:      ${result.costRatio.toFixed(3)} changed \xF7 baseline, no interval (a fixture arm has fewer than 2 counted runs)` : "  token ratio:      not computable"
     );
     lines.push(TOKEN_METRIC_LINE);
     const parts = componentRatios(record.runs, record.exclusions);
@@ -1528,7 +1528,7 @@ function formatReport(record, opts = {}) {
       lines.push(`  ${`${name}:`.padEnd(17)} ${r === null ? "not computable (no tokens of this kind in an arm)" : `${r.toFixed(3)} changed \xF7 baseline`} \u2013 descriptive only, no interval, no verdict`);
     }
   } else lines.push(
-    result.costRatio !== null && result.ci95 !== null ? `  cost ratio:       ${result.costRatio.toFixed(3)} changed \xF7 baseline, 95% CI ${result.ci95[0].toFixed(3)}\u2013${result.ci95[1].toFixed(3)} (geometric mean, task-stratified bootstrap with a Welch floor)` : result.costRatio !== null ? `  cost ratio:       ${result.costRatio.toFixed(3)} changed \xF7 baseline, no interval (a task arm has fewer than 2 counted runs)` : "  cost ratio:       not computable"
+    result.costRatio !== null && result.ci95 !== null ? `  cost ratio:       ${result.costRatio.toFixed(3)} changed \xF7 baseline, 95% CI ${result.ci95[0].toFixed(3)}\u2013${result.ci95[1].toFixed(3)} (geometric mean, fixture-stratified bootstrap with a Welch floor)` : result.costRatio !== null ? `  cost ratio:       ${result.costRatio.toFixed(3)} changed \xF7 baseline, no interval (a fixture arm has fewer than 2 counted runs)` : "  cost ratio:       not computable"
   );
   lines.push(`  saving counts as: ${savingMeaning(labels)}`);
   lines.push(`  passes:           baseline ${p.baseline.passed}/${p.baseline.total}, changed ${p.changed.passed}/${p.changed.total} (your success commands)`);
@@ -1555,7 +1555,7 @@ function recordLabels(record, billing) {
   return costLabels(record.auth, billing === "unset" ? null : billing, models);
 }
 
-// ../../libs/optimize-engine/src/usage-rows.ts
+// ../../libs/crafthall-optimize-engine/src/usage-rows.ts
 var UsageParseError = class extends Error {
   constructor(message, line) {
     super(message);
@@ -1635,7 +1635,7 @@ function parseUsageText(text) {
   return out;
 }
 
-// ../../libs/optimize-engine/src/transcripts.ts
+// ../../libs/crafthall-optimize-engine/src/transcripts.ts
 var num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
 var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
 var time = (v) => typeof v === "string" ? Date.parse(v) : NaN;
@@ -1772,7 +1772,7 @@ function laterOnChain(root, children, requestKeyOf, indexOfKey) {
 }
 var emptyTranscriptStats = () => ({ sessions: 0, records: 0, unknownRecords: 0, malformedLines: 0 });
 
-// ../../libs/optimize-engine/src/context-cost.ts
+// ../../libs/crafthall-optimize-engine/src/context-cost.ts
 var CHARS_PER_TOKEN = 4;
 var ROOT_INSTRUCTIONS = /^(?:CLAUDE\.md|CLAUDE\.local\.md|\.claude\/CLAUDE\.md)$/;
 var RULE = /^\.claude\/rules\/.+\.md$/i;
@@ -1800,7 +1800,7 @@ function isAlwaysLoadedPath(path, text) {
   return ROOT_INSTRUCTIONS.test(path) || RULE.test(path) && !frontmatterFields(text).fields.has("paths");
 }
 
-// ../../libs/optimize-engine/src/model-weights.ts
+// ../../libs/crafthall-optimize-engine/src/model-weights.ts
 var NEW_TOKENIZER_FACTOR = 1.3;
 var DEFAULT_MODEL_WEIGHTS = { read: 0.1, tokenizer: 1 };
 function parseModelId(model) {
@@ -1823,7 +1823,7 @@ function modelWeights(model) {
 }
 var tokensFromChars = (chars, model) => chars / CHARS_PER_TOKEN * modelWeights(model).tokenizer;
 
-// ../../libs/optimize-engine/src/hypotheses.ts
+// ../../libs/crafthall-optimize-engine/src/hypotheses.ts
 var HYPOTHESIS_LABELS = { notMeasured: ESTIMATED_NOT_MEASURED, notMeasurable: ESTIMATED_NOT_MEASURABLE };
 var REFERENCE_TASKS = 3;
 var MDE_AT_RUN_CAP = minimumDetectableEffectT(DEFAULT_CV, COMPARE_DEFAULTS.maxRuns / 2, planDegreesOfFreedom(COMPARE_DEFAULTS.maxRuns / 2, REFERENCE_TASKS));
@@ -2288,7 +2288,7 @@ function formatHypotheses(list) {
   return lines;
 }
 
-// ../../libs/optimize-engine/src/token-usage.ts
+// ../../libs/crafthall-optimize-engine/src/token-usage.ts
 var TOKEN_USAGE_KIND = "crafthall-optimize/token-usage";
 var TOKEN_USAGE_FORMAT = 1;
 var DEFAULT_USAGE_DAYS = 7;
@@ -2354,7 +2354,7 @@ function checkShares(sessions, config, hyp, total) {
     const model = f ? parseJson2(f.text)?.["model"] : void 0;
     if (f && typeof model === "string") d1Evidence.push({ note: "session model set in the settings", file: path, line: lineOf(f.text, '"model"') });
   }
-  for (const f of config.filter((c) => /^\.claude\/agents\/[^/]+\.md$/.test(c.path))) {
+  for (const f of config.filter((c) => /^\.claude\/agents\/(?:[^/]+\/)*[^/]+\.md$/.test(c.path))) {
     const m = frontmatter(f.text).get("model");
     if (!m || m.value === "inherit") d1Evidence.push({ note: "agent without its own model: runs on the session model", file: f.path, line: m?.line ?? 1 });
     else if (/opus/i.test(m.value)) d1Evidence.push({ note: "agent pinned to an Opus model", file: f.path, line: m.line });
@@ -2398,7 +2398,7 @@ function checkShares(sessions, config, hyp, total) {
   ]);
   const d3Share = make("D3", "cache-invalidating setup", d3, `uncached input and cache writes of ${misses} main request${misses === 1 ? "" : "s"} that read nothing from a cache still alive (cache misses)`, hypEvidence("D3"));
   const always = alwaysLoadedFiles(config);
-  const described = config.filter((c) => /^\.claude\/(?:skills\/[^/]+\/SKILL\.md|agents\/[^/]+\.md)$/.test(c.path)).map((c) => ({ c, d: frontmatter(c.text).get("description") }));
+  const described = config.filter((c) => /^\.claude\/(?:skills\/[^/]+\/SKILL\.md|agents\/(?:[^/]+\/)*[^/]+\.md)$/.test(c.path)).map((c) => ({ c, d: frontmatter(c.text).get("description") }));
   const descriptions = described.filter((x) => x.d && x.d.value);
   const fixedChars = always.reduce((a, f) => a + f.text.length, 0) + descriptions.reduce((a, x) => a + x.d.value.length, 0);
   const fixedOld = Math.ceil(fixedChars / CHARS_PER_TOKEN);
@@ -2585,7 +2585,7 @@ function formatTokenUsage(rep) {
   const i = rep.inputs;
   lines.push(
     "",
-    `Read: ${i.source === "project-folder" ? "Claude Code's project folder of this repository" : "the folder given to --read-transcripts"} \u2013 ${i.sessionFiles} session files and ${i.subagentFiles} subagent files (usage fields only; ${i.requests} requests in the window, ${i.requestsOutsideWindow} older, ${i.undatedRequests} undated; ${i.unknownRecords} records of other types and ${i.malformedLines} malformed lines skipped); ${i.configFiles} config files; ${i.usageRows} pasted /usage rows.`,
+    `Read: ${i.source === "project-folder" ? "Claude Code's transcript folder of this workspace (~/.claude/projects/)" : "the folder given to --read-transcripts"} \u2013 ${i.sessionFiles} session files and ${i.subagentFiles} subagent files (usage fields only; ${i.requests} requests in the window, ${i.requestsOutsideWindow} older, ${i.undatedRequests} undated; ${i.unknownRecords} records of other types and ${i.malformedLines} malformed lines skipped); ${i.configFiles} config files; ${i.usageRows} pasted /usage rows.`,
     "Token counts are sums of the usage fields in your records; the shares and fixes are estimates to test with compare. Nothing was stored.",
     MEASURING_QUALIFIER
   );
@@ -2712,9 +2712,100 @@ var tokenUsageSchemaV1 = {
   }
 };
 
+// ../../libs/crafthall-optimize-engine/src/usage-source.ts
+var projectFolderName = (repoRoot) => repoRoot.replace(/[^A-Za-z0-9]/g, "-");
+var claudeProjectFolder = (home, repoRoot) => `${home.replace(/[\\/]+$/, "")}/.claude/projects/${projectFolderName(repoRoot)}`;
+function readUsageFolder(fs, dir) {
+  const stats = emptyTranscriptStats();
+  const sessions = [];
+  const names = /* @__PURE__ */ new Map();
+  let unnamed = 0;
+  const idOf = (name) => {
+    let id = names.get(name);
+    if (!id) names.set(name, id = printableSessionId(name) ?? `session-${++unnamed}`);
+    return id;
+  };
+  const read = (path, id, subagent) => {
+    const text = fs.readText(path);
+    if (text !== void 0) sessions.push({ id, subagent, fields: readSessionFields(text, stats) });
+  };
+  for (const name of fs.list(dir).sort()) {
+    if (name.endsWith(".jsonl")) read(`${dir}/${name}`, idOf(name.slice(0, -".jsonl".length)), false);
+    else for (const sub of fs.list(`${dir}/${name}/subagents`).sort()) if (sub.endsWith(".jsonl")) read(`${dir}/${name}/subagents/${sub}`, idOf(name), true);
+  }
+  stats.sessions = sessions.length;
+  return { sessions, stats };
+}
+var ROOT_FILES = ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "package.json", "pytest.ini", "pyproject.toml", "go.mod", "Cargo.toml"];
+var MAX_CONFIG_BYTES = 1024 * 1024;
+function collectConfig(fs, repoRoot) {
+  const out = [];
+  const add = (rel) => {
+    const text = fs.readText(`${repoRoot}/${rel}`);
+    if (text !== void 0 && text.length <= MAX_CONFIG_BYTES) out.push({ path: rel, text });
+  };
+  ROOT_FILES.forEach(add);
+  const mdIn = (dir, depth) => {
+    for (const name of fs.list(`${repoRoot}/${dir}`).sort()) {
+      if (name.endsWith(".md")) add(`${dir}/${name}`);
+      else if (depth > 0 && !name.startsWith(".")) mdIn(`${dir}/${name}`, depth - 1);
+    }
+  };
+  mdIn(".claude/rules", 1);
+  mdIn(".claude/agents", 0);
+  mdIn(".claude/commands", 1);
+  for (const name of fs.list(`${repoRoot}/.claude/skills`).sort()) if (!name.startsWith(".")) add(`.claude/skills/${name}/SKILL.md`);
+  return out;
+}
+var COMMON_BRANCHES = /* @__PURE__ */ new Set(["main", "master", "develop", "dev", "trunk", "HEAD"]);
+var BRANCH_PREFIXES = /* @__PURE__ */ new Set(["feature", "feat", "fix", "bugfix", "hotfix", "release", "chore", "docs", "refactor", "test", "tests", "users", "user"]);
+function branchIdentities(branch) {
+  if (!branch || COMMON_BRANCHES.has(branch)) return [];
+  const segments = branch.split("/").filter((s) => s && !BRANCH_PREFIXES.has(s.toLowerCase()) && !COMMON_BRANCHES.has(s));
+  return [.../* @__PURE__ */ new Set([branch, ...segments])];
+}
+var UsageSourceError = class extends Error {
+  constructor(problem) {
+    super("no session records (*.jsonl) in the session folder");
+    this.problem = problem;
+    this.name = "UsageSourceError";
+  }
+  problem;
+};
+function analyzeUsage(input) {
+  let usage2 = null;
+  if (input.usageText !== null) {
+    const parsed = parseUsageText(input.usageText);
+    usage2 = parsed.recognized ? parsed : null;
+  }
+  const { sessions, stats } = readUsageFolder(input.fs, input.sessionsDir);
+  if (!sessions.length) throw new UsageSourceError("no-sessions");
+  const report2 = buildTokenUsage({
+    sessions,
+    stats,
+    now: input.now,
+    days: input.days,
+    source: input.source,
+    usage: usage2,
+    config: collectConfig(input.fs, input.repoRoot),
+    identities: input.identities,
+    repoRoot: input.repoRoot,
+    home: input.home,
+    bin: input.bin
+  });
+  const leaks = outputLeaks(report2, input.identities);
+  if (leaks.length) throw new Error(`privacy guard stopped the output (${leaks.map((l) => `${l.kind} at ${l.path}`).join(", ")})`);
+  const own = {
+    ...report2,
+    improvements: report2.improvements.map((h) => h.nativeRow ? { ...h, change: "native /usage row", patch: "the change the row describes" } : h)
+  };
+  enforceClaims(formatTokenUsage(own), { labels: costLabels(void 0, readBilling(input.fs, input.repoRoot)), report: false });
+  return report2;
+}
+
 // src/commands.ts
 var COMMANDS = [
-  { path: ["fixture", "add"], usage: 'fixture add <name> --prompt <file> --check "<cmd>" [--commit <sha>] [--timeout-min <n>] [--max-budget-usd <n>]', summary: "Freeze a task: repo at a commit, prompt file (hash only), success command, caps", plannedIn: null },
+  { path: ["fixture", "add"], usage: 'fixture add <name> --prompt <file> --check "<cmd>" [--commit <sha>] [--timeout-min <n>] [--max-budget-usd <n>]', summary: "Freeze a fixture: repo at a commit, prompt file (hash only), success command, caps", plannedIn: null },
   { path: ["fixture", "list"], usage: "fixture list [--json]", summary: "List the fixtures of this repository", plannedIn: null },
   { path: ["fixture", "remove"], usage: "fixture remove <name> [--json]", summary: "Delete a fixture", plannedIn: null },
   { path: ["config", "set"], usage: "config set billing <api|subscription|credits>", summary: "Store the billing mode that drives the cost labels (asked once by every report when unset)", plannedIn: null },
@@ -2722,7 +2813,7 @@ var COMMANDS = [
   { path: ["usage"], usage: "usage [--read-transcripts <dir>] [--days <n>] [--usage-file <file|->] [--json]", summary: "Tokens this repository's Claude Code sessions used (last 7 days by default), where they went (D1-D6, estimated) and ranked fixes; reads usage fields only", plannedIn: null },
   {
     path: ["compare"],
-    usage: "compare --change <patch-file> [--fixtures <a,b,c>] [--runs-per-arm <n>] [--cv <x>] [--monthly-volume <usd>] [--max-budget-usd <n>] [--max-runs <n>] [--auth <api-key|subscription>] [--metric <tokens|cost>] [--trust-fixture-config] [--plan-only] [--yes] [--force] [--json]",
+    usage: "compare --change <patch-file> [--fixtures <a,b,c>] [--runs-per-arm <n>] [--cv <x>] [--monthly-volume <usd>] [--max-budget-usd <n>] [--max-runs <n>] [--auth <api-key|subscription>] [--metric <tokens|cost>] [--trust-fixture-config] [--plan-only] [--confirm-plan <digest>] [--yes] [--force] [--json]",
     summary: "Paired before/after of one change (verdict on token use or cost); prints the plan first and asks before any run",
     plannedIn: null
   },
@@ -2732,12 +2823,12 @@ function matchCommand(argv) {
   return [...COMMANDS].sort((a, b) => b.path.length - a.path.length).find((c) => c.path.every((w, i) => argv[i] === w));
 }
 
-// ../../libs/optimize-engine/src/brand.ts
+// ../../libs/crafthall-optimize-engine/src/brand.ts
 var PRODUCT_NAME = "Crafthall Optimize";
 var PLUGIN_ID = "crafthall-optimize";
 var COMMAND_PREFIX = `/${PLUGIN_ID}:`;
 var BIN_NAME = "crafthall-optimize";
-var CLI_VERSION = "0.5.0";
+var CLI_VERSION = "0.6.0";
 var RELEASE_LABEL = "beta";
 var DISPLAY_VERSION = RELEASE_LABEL ? `${CLI_VERSION} ${RELEASE_LABEL}` : CLI_VERSION;
 var REPO_URL = "https://github.com/crafthall/optimize";
@@ -2754,7 +2845,7 @@ var INSTALL = {
   fallback: [`claude plugin marketplace add ${MARKETPLACE_SOURCE}`, `claude plugin install ${PLUGIN_ID}@${MARKETPLACE}`],
   /** Inside a running Claude Code session. */
   inSession: [`/plugin install ${PLUGIN_ID} --marketplace ${MARKETPLACE_SOURCE}`, "/reload-plugins"],
-  /** Removes the plugin again (`claude plugin uninstall <plugin>@<marketplace>`, as Crafthall HQ's uninstallCommand). */
+  /** Removes the plugin again (`claude plugin uninstall <plugin>@<marketplace>`, as Crafthall's uninstallCommand). */
   uninstall: `claude plugin uninstall ${PLUGIN_ID}@${MARKETPLACE}`,
   /** The first command to run in Claude Code after the install. */
   firstRun: `${COMMAND_PREFIX}usage`,
@@ -2837,8 +2928,8 @@ function exitFor(io2, e) {
   }
   throw e;
 }
-var repoRootOf = (deps) => {
-  const root = deps.findRepoRoot(deps.cwd);
+var repoRootOf = (deps2) => {
+  const root = deps2.findRepoRoot(deps2.cwd);
   if (!root) throw new UsageError("not inside a git repository; run this command in the repository the fixture belongs to");
   return root;
 };
@@ -2848,7 +2939,7 @@ var oneName = (positionals, usage2) => {
   if (!isFixtureName(name)) throw new UsageError(`invalid fixture name "${name}": use lower-case letters, digits and dashes (max 63)`);
   return name;
 };
-var fixtureAdd = (args, io2, deps) => guarded(io2, () => {
+var fixtureAdd = (args, io2, deps2) => guarded(io2, () => {
   const { values, positionals } = parse(args, {
     prompt: { type: "string" },
     check: { type: "string" },
@@ -2866,35 +2957,35 @@ var fixtureAdd = (args, io2, deps) => guarded(io2, () => {
   if (timeoutMin === null) throw new UsageError("--timeout-min must be a number above 0 and at most 240");
   const maxBudgetUsd = values["max-budget-usd"] === void 0 ? FIXTURE_DEFAULTS.maxBudgetUsd : parseCap(values["max-budget-usd"], "maxBudgetUsd");
   if (maxBudgetUsd === null) throw new UsageError("--max-budget-usd must be a number above 0 and at most 100");
-  const repoRoot = repoRootOf(deps);
+  const repoRoot = repoRootOf(deps2);
   const rev = values.commit ?? FIXTURE_DEFAULTS.commit;
-  const commit = deps.git.resolveCommit(repoRoot, rev);
+  const commit = deps2.git.resolveCommit(repoRoot, rev);
   if (!commit) throw new UsageError(`unknown commit "${rev}": pin a commit that exists in this repository`);
-  const head = deps.git.resolveCommit(repoRoot, "HEAD");
-  if (commit === head && deps.git.isDirty(repoRoot)) {
+  const head = deps2.git.resolveCommit(repoRoot, "HEAD");
+  if (commit === head && deps2.git.isDirty(repoRoot)) {
     io2.err(`refused: the working tree has uncommitted changes to tracked files, so commit ${commit.slice(0, 12)} is not what you have now.`);
     io2.err("Commit or stash the changes, or pin an earlier commit with --commit <sha>.");
     return EXIT.refused;
   }
-  const promptPath = isAbsolute(values.prompt) ? values.prompt : resolve(deps.cwd, values.prompt);
+  const promptPath = isAbsolute(values.prompt) ? values.prompt : resolve(deps2.cwd, values.prompt);
   if (toRepoRelativePath(promptPath, repoRoot) === null) throw new UsageError("the prompt file must be inside the repository (the fixture stores its repo-relative path, never its text)");
-  const promptText = deps.readFile(promptPath);
+  const promptText = deps2.readFile(promptPath);
   if (promptText === void 0) throw new UsageError(`prompt file not found: ${values.prompt}`);
   if (!promptText.trim()) throw new UsageError("the prompt file is empty");
-  if (readFixture(deps.fs, repoRoot, name).ok) throw new UsageError(`fixture "${name}" already exists; remove it first with \`${BIN} fixture remove ${name}\``);
-  const identities = [...deps.machineIdentities(), ...deps.git.identities(repoRoot)];
+  if (readFixture(deps2.fs, repoRoot, name).ok) throw new UsageError(`fixture "${name}" already exists; remove it first with \`${BIN} fixture remove ${name}\``);
+  const identities = [...deps2.machineIdentities(), ...deps2.git.identities(repoRoot)];
   const oracleTools = oracleToolCandidates(check).flatMap((tool) => {
-    const version = deps.toolVersion(tool, repoRoot);
+    const version = deps2.toolVersion(tool, repoRoot);
     return version ? [{ name: tool, version }] : [];
   });
   let fixture;
   try {
-    const salt = ensureSalt(deps.fs, repoRoot, deps.randomHex);
+    const salt = ensureSalt(deps2.fs, repoRoot, deps2.randomHex);
     fixture = createFixture(
-      { name, createdAt: deps.now().toISOString(), commit, promptText, promptFile: promptPath, repoRoot, check, caps: { timeoutMin, maxBudgetUsd }, oracleTools, salt },
+      { name, createdAt: deps2.now().toISOString(), commit, promptText, promptFile: promptPath, repoRoot, check, caps: { timeoutMin, maxBudgetUsd }, oracleTools, salt },
       { identities }
     );
-    writeFixture(deps.fs, repoRoot, fixture, { identities });
+    writeFixture(deps2.fs, repoRoot, fixture, { identities });
   } catch (e) {
     if (e instanceof RecordPrivacyError || e instanceof RecordSchemaError) throw new UsageError(`fixture not stored: ${e.message}`);
     throw e;
@@ -2905,17 +2996,17 @@ var fixtureAdd = (args, io2, deps) => guarded(io2, () => {
   io2.out(`  caps:         ${describeFixture(fixture).caps} per run`);
   io2.out(`  oracle tools: ${fixture.oracleTools.map((t) => `${t.name} ${t.version}`).join(", ") || "none detected"}`);
   io2.out(`  stored in:    ${STORE_DIR}/fixtures/${name}.json (local, git-ignored)`);
-  const risks = findFixtureConfigRisks((rel) => deps.readFile(`${repoRoot}/${rel}`));
+  const risks = findFixtureConfigRisks((rel) => deps2.readFile(`${repoRoot}/${rel}`));
   if (hasFixtureConfigRisks(risks)) for (const l of fixtureConfigWarning(risks, BIN)) io2.err(l);
   return EXIT.ok;
 });
-var fixtureList = (args, io2, deps) => guarded(io2, () => {
+var fixtureList = (args, io2, deps2) => guarded(io2, () => {
   const { values, positionals } = parse(args, { json: { type: "boolean" } });
   if (positionals.length) throw new UsageError(`unexpected argument "${positionals[0]}". Usage: ${BIN} fixture list [--json]`);
-  const repoRoot = repoRootOf(deps);
+  const repoRoot = repoRootOf(deps2);
   const fixtures = [];
-  for (const name of listFixtures(deps.fs, repoRoot)) {
-    const r = readFixture(deps.fs, repoRoot, name);
+  for (const name of listFixtures(deps2.fs, repoRoot)) {
+    const r = readFixture(deps2.fs, repoRoot, name);
     if (r.ok) fixtures.push(r.record);
     else io2.err(`warning: skipped ${STORE_DIR}/fixtures/${name}.json: ${r.errors.map((x) => `${x.path || "/"} ${x.message}`).join("; ")}`);
   }
@@ -2934,13 +3025,13 @@ var fixtureList = (args, io2, deps) => guarded(io2, () => {
   for (const r of table) io2.out(`  ${r.map((c, i) => i < 3 ? c.padEnd(widths[i]) : c).join("  ")}`);
   return EXIT.ok;
 });
-var fixtureRemove = (args, io2, deps) => guarded(io2, () => {
+var fixtureRemove = (args, io2, deps2) => guarded(io2, () => {
   const { values, positionals } = parse(args, { json: { type: "boolean" } });
   const name = oneName(positionals, "fixture remove <name> [--json]");
-  const repoRoot = repoRootOf(deps);
-  const existing = readFixture(deps.fs, repoRoot, name);
-  if (!existing.ok && !listFixtures(deps.fs, repoRoot).includes(name)) throw new UsageError(`no fixture named "${name}"; see \`${BIN} fixture list\``);
-  removeFixture(deps.fs, repoRoot, name);
+  const repoRoot = repoRootOf(deps2);
+  const existing = readFixture(deps2.fs, repoRoot, name);
+  if (!existing.ok && !listFixtures(deps2.fs, repoRoot).includes(name)) throw new UsageError(`no fixture named "${name}"; see \`${BIN} fixture list\``);
+  removeFixture(deps2.fs, repoRoot, name);
   if (values.json && existing.ok) io2.out(serializeRecord(existing.record).trimEnd());
   else io2.out(`fixture "${name}" removed`);
   return EXIT.ok;
@@ -2954,21 +3045,21 @@ var MEANING = {
   subscription: 'cost figures are labelled "subscription capacity": a saving is plan capacity, not money',
   credits: 'cost figures are labelled "usage credits"'
 };
-var configSet = (args, io2, deps) => guarded(io2, () => {
+var configSet = (args, io2, deps2) => guarded(io2, () => {
   const { positionals } = parse(args, {});
   const [key, value, ...extra] = positionals;
   if (key !== "billing" || extra.length) throw new UsageError(`expected: config set billing <${BILLING_MODES.join("|")}>`);
   if (!isBillingMode(value)) throw new UsageError(`billing must be one of ${BILLING_MODES.join(", ")}`);
-  writeBilling(deps.fs, repoRootOf(deps), value);
+  writeBilling(deps2.fs, repoRootOf(deps2), value);
   io2.out(`Billing mode set to ${value}: ${MEANING[value]}. Stored in ${STORE_DIR}/config.json (local, git-ignored).`);
   return EXIT.ok;
 });
-function resolveBilling(deps, repoRoot, say) {
-  const stored = readBilling(deps.fs, repoRoot);
+function resolveBilling(deps2, repoRoot, say) {
+  const stored = readBilling(deps2.fs, repoRoot);
   if (stored) return stored;
-  const answer = deps.ask?.(BILLING_QUESTION)?.trim().toLowerCase() ?? null;
+  const answer = deps2.ask?.(BILLING_QUESTION)?.trim().toLowerCase() ?? null;
   if (isBillingMode(answer)) {
-    writeBilling(deps.fs, repoRoot, answer);
+    writeBilling(deps2.fs, repoRoot, answer);
     say(`Billing mode set to ${answer}: ${MEANING[answer]}. Change it with \`${BIN_NAME} config set billing\`.`);
     return answer;
   }
@@ -2977,11 +3068,181 @@ function resolveBilling(deps, repoRoot, say) {
 }
 
 // src/compare.ts
-import { isAbsolute as isAbsolute2, join as join2, resolve as resolve2 } from "node:path";
+import { dirname, isAbsolute as isAbsolute2, join as join3, resolve as resolve2 } from "node:path";
+
+// ../../libs/crafthall-consent/src/disclosure.ts
+var InvalidDisclosure = class extends Error {
+  constructor(message) {
+    super(`invalid AI disclosure: ${message}`);
+    this.name = "InvalidDisclosure";
+  }
+};
+var EXECUTIONS = ["remote", "local-inference"];
+var BILLINGS = ["api-charges", "subscription-allowance", "local", "unknown"];
+var MAX_REQUESTS_PER_APPROVAL = 1e4;
+var filled = (text) => text && text.trim() ? text.trim() : null;
+function createAiDisclosure(input) {
+  const action = filled(input.action);
+  if (!action) throw new InvalidDisclosure("the action is empty");
+  if (!EXECUTIONS.includes(input.execution)) throw new InvalidDisclosure(`unknown execution "${input.execution}"`);
+  if (!BILLINGS.includes(input.billing)) throw new InvalidDisclosure(`unknown billing "${input.billing}"`);
+  const dataCategories = input.dataCategories.map((c) => c.trim()).filter(Boolean);
+  if (!dataCategories.length) throw new InvalidDisclosure("name at least one category of data that is sent");
+  const count2 = input.requestCount;
+  if (!Number.isInteger(count2) || count2 < 1 || count2 > MAX_REQUESTS_PER_APPROVAL) throw new InvalidDisclosure(`request count ${count2} is not a whole number from 1 to ${MAX_REQUESTS_PER_APPROVAL}`);
+  return Object.freeze({
+    action,
+    provider: filled(input.provider),
+    model: filled(input.model),
+    execution: input.execution,
+    billing: input.billing,
+    dataCategories: Object.freeze(dataCategories),
+    costEstimate: filled(input.costEstimate),
+    requestCount: count2,
+    agentMakesMoreCalls: input.agentMakesMoreCalls
+  });
+}
+
+// ../../libs/crafthall-consent/src/copy.ts
+var AI_CONSENT_COPY = {
+  title: "Use AI for this action?",
+  question: "This action uses an AI model and will consume tokens. Depending on your provider and plan, it may use your allowance or incur charges. Continue?",
+  cancel: "Cancel",
+  confirm: "Continue with AI",
+  /** The fold in the web dialog that holds every fact except the action. */
+  details: "Details",
+  detailsMeta: "Provider, model, data sent, cost and billing",
+  costUnknown: "Unknown before it runs: Crafthall cannot measure it in advance.",
+  modelUnknown: "Chosen by your tool; Crafthall does not know it in advance.",
+  providerUnknown: "Unknown",
+  agentMakesMoreCalls: "The request goes to an AI agent that decides on its own how many model calls the work needs. Crafthall starts only the request you approve here, but cannot count or stop the agent\u2019s own calls.",
+  /** What a CLI prints when it may not ask (no terminal): it never calls a model then. */
+  noTerminal: "refused: this command calls an AI model and needs your confirmation in an interactive terminal; nothing was sent and nothing was spent."
+};
+var EXECUTION_LABEL = {
+  remote: "Remote: the request is sent to the model provider over the internet",
+  "local-inference": "Local: the model runs on this machine"
+};
+var BILLING_LABEL = {
+  "api-charges": "Paid API usage, billed to your API key",
+  "subscription-allowance": "Your plan\u2019s usage allowance",
+  local: "No charge: local inference",
+  unknown: "Depends on how your tool is signed in: your plan\u2019s allowance or paid API usage"
+};
+function disclosureFacts(d) {
+  return [
+    { label: "What the AI will do", value: d.action },
+    { label: "Provider", value: d.provider ?? AI_CONSENT_COPY.providerUnknown },
+    { label: "Model", value: d.model ?? AI_CONSENT_COPY.modelUnknown },
+    { label: "Where it runs", value: EXECUTION_LABEL[d.execution] },
+    { label: "Data sent", value: d.dataCategories.join("; ") },
+    { label: "Requests Crafthall starts", value: String(d.requestCount) },
+    { label: "Tokens and cost", value: d.costEstimate ?? AI_CONSENT_COPY.costUnknown },
+    { label: "Billed as", value: BILLING_LABEL[d.billing] }
+  ];
+}
+
+// ../../libs/crafthall-consent/src/ledger.ts
+var CONSENT_TTL_MS = 2 * 6e4;
+var REFUSAL_TEXT = {
+  missing: "This request uses an AI model and was sent without your confirmation, so nothing was sent.",
+  unknown: "The AI confirmation is not valid, so nothing was sent. Confirm again.",
+  expired: "The AI confirmation expired before the request was sent, so nothing was sent. Confirm again.",
+  replayed: "This AI confirmation was already used for one request, so nothing more was sent. Confirm again for a new request.",
+  mismatch: "The AI confirmation was given for a different request, so nothing was sent. Confirm again."
+};
+var ConsentRefused = class extends Error {
+  reason;
+  // A plain field, not a parameter property: the source runs under Node's type stripping (Crafthall source runs).
+  constructor(reason) {
+    super(REFUSAL_TEXT[reason]);
+    this.name = "ConsentRefused";
+    this.reason = reason;
+  }
+};
+function requestFingerprint(request) {
+  return JSON.stringify(request, (_key, value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  });
+}
+
+// ../../libs/crafthall-consent/src/allowance.ts
+function createConsentAllowance(approvedRequests) {
+  if (!Number.isInteger(approvedRequests) || approvedRequests < 0 || approvedRequests > MAX_REQUESTS_PER_APPROVAL) {
+    throw new RangeError(`approved requests must be a whole number from 0 to ${MAX_REQUESTS_PER_APPROVAL}`);
+  }
+  let left = approvedRequests;
+  return {
+    spend() {
+      if (left <= 0) throw new ConsentRefused("replayed");
+      left--;
+    },
+    remaining: () => left
+  };
+}
+
+// src/plan-digest.ts
+import { join as join2 } from "node:path";
+var DIGEST_PREFIX = "plan-";
+var DIGEST_HEX_LENGTH = 32;
+var DIGEST_PATTERN = new RegExp(`^${DIGEST_PREFIX}[0-9a-f]{${DIGEST_HEX_LENGTH}}$`);
+var APPROVALS_DIR = `${STORE_DIR}/approvals`;
+function planDigest(plan, salt) {
+  return DIGEST_PREFIX + sha256Hex(`${salt}\0${requestFingerprint(plan)}`).slice(0, DIGEST_HEX_LENGTH);
+}
+var spentRecordPath = (repoRoot, digest) => join2(repoRoot, APPROVALS_DIR, `${digest}.spent`);
+var CONFIRM_PLAN_MISMATCH = (given, expected) => `refused: --confirm-plan ${given} does not match this plan (digest ${expected}). The fixtures, the change, the caps, the model or another input changed since that digest was printed, or it belongs to another plan. Check the plan above and approve it with its own digest. Nothing was run and nothing was spent.`;
+var CONFIRM_PLAN_SPENT = (digest) => `refused: --confirm-plan ${digest} was already used; one digest approves its plan once. Run \`compare --plan-only\` again, check the plan and approve it again. Nothing was run and nothing was spent.`;
+var CONFIRM_PLAN_MALFORMED = `--confirm-plan needs the plan digest printed by the plan block (${DIGEST_PREFIX} followed by ${DIGEST_HEX_LENGTH} hex characters)`;
+
+// src/compare.ts
 var AUTH_MODES = ["api-key", "subscription"];
 var API_KEY_ENV = "ANTHROPIC_API_KEY";
 var SUBSCRIPTION_NOTICE = "Runs count against your plan's limits; Anthropic's plan limits assume ordinary, individual use.";
 var KEY_SET_IN_SUBSCRIPTION = `Warning: ${API_KEY_ENV} is set in your environment. A \`claude -p\` run always uses that key when it is set, so these runs would be billed to that key's API account, not counted against your Claude plan. Unset it for these runs to use your Claude login, or use --auth api-key.`;
+var YES_REFUSED = `refused: --yes cannot approve AI model runs (each run is a \`claude -p\` request that consumes tokens). Run without --yes and answer the question in a terminal, approve the plan's digest with --confirm-plan <digest>, or confirm the plan in Claude Code with ${COMMAND_PREFIX}compare. Nothing was run and nothing was spent.`;
+var NO_TERMINAL_REFUSED = `refused: no terminal to confirm the AI runs; run it in a terminal, approve the plan's digest with --confirm-plan <digest> (printed in the plan block), or confirm the plan in Claude Code with ${COMMAND_PREFIX}compare. Nothing was run and nothing was spent.`;
+function compareDisclosure(o) {
+  return createAiDisclosure({
+    action: `Runs your fixtures with Claude Code (claude -p) before and after the change: ${o.runs} run${o.runs === 1 ? "" : "s"} in temporary worktrees`,
+    provider: "Anthropic, through your Claude Code CLI",
+    model: null,
+    execution: "remote",
+    billing: o.auth === "subscription" ? "subscription-allowance" : "api-charges",
+    dataCategories: ["each fixture's prompt", "files in the temporary worktrees that Claude Code reads while it works"],
+    costEstimate: `at most $${o.costCapUsd.toFixed(2)}: every run stops at its --max-budget-usd cap`,
+    requestCount: o.runs,
+    agentMakesMoreCalls: true
+  });
+}
+function aiUseLines(disclosure, digest) {
+  return [
+    'AI use (what "yes" approves):',
+    ...disclosureFacts(disclosure).map((f) => `  ${f.label}: ${f.value}`),
+    `  Note: ${AI_CONSENT_COPY.agentMakesMoreCalls}`,
+    `  Plan digest: ${digest} (approves exactly this plan, once, without a terminal: --confirm-plan ${digest})`
+  ];
+}
+function claimDigest(deps2, repoRoot, digest) {
+  const path = spentRecordPath(repoRoot, digest);
+  const text = `${JSON.stringify({ digest, spentAt: deps2.now().toISOString() })}
+`;
+  if (deps2.createOnce) return deps2.createOnce(path, text);
+  if (deps2.fs.readText(path) !== void 0) return false;
+  deps2.fs.mkdirp(dirname(path));
+  deps2.fs.writeText(path, text);
+  return true;
+}
+function refusalOfApproval(o) {
+  if (o.confirmPlan !== void 0) {
+    if (o.confirmPlan !== o.digest) return CONFIRM_PLAN_MISMATCH(o.confirmPlan, o.digest);
+    return claimDigest(o.deps, o.repoRoot, o.digest) ? null : CONFIRM_PLAN_SPENT(o.digest);
+  }
+  const answer = o.deps.confirm(`${AI_CONSENT_COPY.question} (y/N) `);
+  if (answer === null) return NO_TERMINAL_REFUSED;
+  return answer ? null : "refused: you declined; nothing was run";
+}
 var KEY_SET_REFUSAL = `${KEY_SET_IN_SUBSCRIPTION} Refused: unset the key or use --auth api-key.`;
 var API_KEY_RUNS_NOTE = (billing) => `Note: your billing mode is ${billing}, but these runs use --auth api-key (the default), so their cost is billed to your ${API_KEY_ENV} and labelled API billing. Add --auth subscription to run them on your own Claude login.`;
 function claudeArgs(opts) {
@@ -3005,28 +3266,28 @@ var num2 = (raw2, flag, ok, what) => {
   return n;
 };
 var CONFIG_FILES = [".claude/settings.json", ".mcp.json"];
-function configuredModel(deps, dir) {
+function configuredModel(deps2, dir) {
   try {
-    const m = JSON.parse(deps.readFile(join2(dir, ".claude/settings.json")) ?? "{}")?.model;
+    const m = JSON.parse(deps2.readFile(join3(dir, ".claude/settings.json")) ?? "{}")?.model;
     return typeof m === "string" && /^[0-9A-Za-z.:@_[\]-]{1,128}$/.test(m) ? m : null;
   } catch {
     return null;
   }
 }
 var armModel = (set) => set.size === 1 && set.has(null) ? null : [...set].map((m) => m ?? "your Claude Code default").join(" / ") || null;
-function configOf(deps, dir) {
+function configOf(deps2, dir) {
   const files = CONFIG_FILES.map((f) => `${f}
-${deps.readFile(join2(dir, f)) ?? ""}`);
+${deps2.readFile(join3(dir, f)) ?? ""}`);
   let plugins = "";
   try {
-    plugins = JSON.stringify(JSON.parse(deps.readFile(join2(dir, ".claude/settings.json")) ?? "{}")?.enabledPlugins ?? {});
+    plugins = JSON.stringify(JSON.parse(deps2.readFile(join3(dir, ".claude/settings.json")) ?? "{}")?.enabledPlugins ?? {});
   } catch {
     plugins = "";
   }
   return { config: files.join("\n"), pluginList: plugins };
 }
 var yieldToSignals = () => new Promise((done) => setImmediate(done));
-var compare = (args, io2, deps) => guardedAsync(io2, async () => {
+var compare = (args, io2, deps2) => guardedAsync(io2, async () => {
   const { values, positionals } = parse(args, {
     change: { type: "string" },
     fixtures: { type: "string" },
@@ -3039,6 +3300,7 @@ var compare = (args, io2, deps) => guardedAsync(io2, async () => {
     metric: { type: "string" },
     "plan-only": { type: "boolean" },
     yes: { type: "boolean" },
+    "confirm-plan": { type: "string" },
     force: { type: "boolean" },
     json: { type: "boolean" },
     "trust-fixture-config": { type: "boolean" }
@@ -3054,49 +3316,52 @@ var compare = (args, io2, deps) => guardedAsync(io2, async () => {
   if (!AUTH_MODES.includes(auth)) throw new UsageError(`--auth must be one of ${AUTH_MODES.join(", ")} (default api-key)`);
   if (values.metric !== void 0 && !METRICS.includes(values.metric))
     throw new UsageError(`--metric must be one of ${METRICS.join(", ")} (default tokens for subscription or credits billing, cost for api billing or an unset mode)`);
+  const confirmPlan = values["confirm-plan"];
+  if (confirmPlan !== void 0 && !DIGEST_PATTERN.test(confirmPlan)) throw new UsageError(CONFIRM_PLAN_MALFORMED);
+  if (confirmPlan !== void 0 && values["plan-only"]) throw new UsageError("--confirm-plan approves a spending run; drop --plan-only");
   const say = values.json ? io2.err : io2.out;
-  const repoRoot = repoRootOf(deps);
-  const patchPath = isAbsolute2(values.change) ? values.change : resolve2(deps.cwd, values.change);
-  const patch = deps.readFile(patchPath);
+  const repoRoot = repoRootOf(deps2);
+  const patchPath = isAbsolute2(values.change) ? values.change : resolve2(deps2.cwd, values.change);
+  const patch = deps2.readFile(patchPath);
   if (patch === void 0) throw new UsageError(`patch file not found: ${values.change}`);
   const changedFiles = patchFiles(patch);
   if (!patch.trim() || !changedFiles.length) throw new UsageError("the patch file holds no diff (expected `git diff` output)");
-  const names = values.fixtures ? values.fixtures.split(",").map((s) => s.trim()).filter(Boolean) : listFixtures(deps.fs, repoRoot);
+  const names = values.fixtures ? values.fixtures.split(",").map((s) => s.trim()).filter(Boolean) : listFixtures(deps2.fs, repoRoot);
   if (!names.length) throw new UsageError(`no fixtures; add one with \`${BIN_NAME} fixture add <name> --prompt <file> --check "<cmd>"\``);
   const fixtures = names.map((name) => {
     if (!isFixtureName(name)) throw new UsageError(`invalid fixture name "${name}"`);
-    const r = readFixture(deps.fs, repoRoot, name);
+    const r = readFixture(deps2.fs, repoRoot, name);
     if (!r.ok) throw new UsageError(`no usable fixture "${name}" in ${STORE_DIR}/fixtures (${r.errors.map((e) => e.message).join("; ")})`);
     return r.record;
   });
   const budgetOf = (f) => budgetFlag ?? f.caps.maxBudgetUsd;
-  const version = deps.runner.claudeVersion();
+  const version = deps2.runner.claudeVersion();
   if (!version) throw new EnvironmentError("`claude` was not found on PATH; install Claude Code and retry");
-  if (!values["plan-only"]) assertAuth(auth, (name) => deps.hasEnv(name));
-  if (!values["plan-only"] && auth === "subscription" && deps.hasEnv(API_KEY_ENV)) {
+  if (!values["plan-only"]) assertAuth(auth, (name) => deps2.hasEnv(name));
+  if (!values["plan-only"] && auth === "subscription" && deps2.hasEnv(API_KEY_ENV)) {
     io2.err(KEY_SET_REFUSAL);
     return EXIT.refused;
   }
-  const salt = ensureSalt(deps.fs, repoRoot, deps.randomHex);
+  const salt = ensureSalt(deps2.fs, repoRoot, deps2.randomHex);
   const prompts = /* @__PURE__ */ new Map();
   const risky = [];
   const configured = { baseline: /* @__PURE__ */ new Set(), changed: /* @__PURE__ */ new Set() };
   const configuredByFixture = /* @__PURE__ */ new Map();
   for (const f of fixtures) {
-    const dir = deps.worktrees.add(repoRoot, f.commit);
+    const dir = deps2.worktrees.add(repoRoot, f.commit);
     try {
-      const risks = findFixtureConfigRisks((rel) => deps.readFile(join2(dir, rel)));
+      const risks = findFixtureConfigRisks((rel) => deps2.readFile(join3(dir, rel)));
       if (hasFixtureConfigRisks(risks)) risky.push(`fixture "${f.name}": ${describeFixtureConfigRisks(risks).join("; ")}`);
-      const text = f.promptFile ? deps.readFile(join2(dir, f.promptFile)) : void 0;
+      const text = f.promptFile ? deps2.readFile(join3(dir, f.promptFile)) : void 0;
       if (text === void 0 || contentHash(text, salt) !== f.promptHash) throw new UsageError(`fixture "${f.name}": the prompt file at commit ${f.commit.slice(0, 12)} no longer matches its stored hash; add the fixture again`);
-      if (!deps.worktrees.apply(dir, patch, true)) throw new UsageError(`the patch does not apply at fixture "${f.name}" (commit ${f.commit.slice(0, 12)})`);
-      const own = { baseline: configuredModel(deps, dir), changed: deps.worktrees.apply(dir, patch) ? configuredModel(deps, dir) : null };
+      if (!deps2.worktrees.apply(dir, patch, true)) throw new UsageError(`the patch does not apply at fixture "${f.name}" (commit ${f.commit.slice(0, 12)})`);
+      const own = { baseline: configuredModel(deps2, dir), changed: deps2.worktrees.apply(dir, patch) ? configuredModel(deps2, dir) : null };
       configured.baseline.add(own.baseline);
       configured.changed.add(own.changed);
       configuredByFixture.set(f.name, own);
       prompts.set(f.name, text);
     } finally {
-      deps.worktrees.remove(repoRoot, dir);
+      deps2.worktrees.remove(repoRoot, dir);
     }
   }
   if (risky.length) {
@@ -3116,19 +3381,39 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
       io2.err(`Note: a spending run would be refused: ${why}`);
     }
   }
-  const billing = resolveBilling(deps, repoRoot, io2.err);
+  const billing = resolveBilling(deps2, repoRoot, io2.err);
   const labels = costLabels(auth, billing);
   const metric = values.metric ?? defaultMetric(billing);
   const plan = planComparison({ fixtures: fixtures.map((f) => ({ name: f.name, maxBudgetUsd: budgetOf(f) })), runsPerTask, cv, maxRuns, monthlyVolume });
   const planOut = values["plan-only"] && !values.json ? io2.out : io2.err;
   if (auth === "subscription") {
     planOut(`Auth: your own Claude login (--auth subscription). ${SUBSCRIPTION_NOTICE}`);
-    if (deps.hasEnv(API_KEY_ENV)) planOut(KEY_SET_IN_SUBSCRIPTION);
+    if (deps2.hasEnv(API_KEY_ENV)) planOut(KEY_SET_IN_SUBSCRIPTION);
   } else if (billing === "subscription" || billing === "credits") planOut(API_KEY_RUNS_NOTE(billing));
   const configuredModels = { baseline: armModel(configured.baseline), changed: armModel(configured.changed) };
-  for (const l of formatPlan(plan, { fixtures: fixtures.length, runsPerTask, maxRuns, labels, configuredModels, metric })) planOut(l);
+  const disclosure = compareDisclosure({ runs: Math.min(plan.totalRuns, maxRuns), costCapUsd: plan.expectedCostUsd, auth });
+  const approvedPlan = {
+    runs: disclosure.requestCount,
+    runsPerTask,
+    maxRuns,
+    fixtures: fixtures.map((f) => ({ name: f.name, commit: f.commit, promptHash: f.promptHash, check: f.check, maxBudgetUsd: budgetOf(f), timeoutMin: f.caps.timeoutMin })),
+    changeHash: contentHash(patch, salt),
+    costCapUsd: plan.expectedCostUsd,
+    auth,
+    metric,
+    cv,
+    monthlyVolume,
+    trustFixtureConfig: values["trust-fixture-config"] === true,
+    claudeCode: version,
+    models: configuredModels,
+    disclosure
+  };
+  const digest = planDigest(approvedPlan, salt);
+  const planLines = formatPlan(plan, { fixtures: fixtures.length, runsPerTask, maxRuns, labels, configuredModels, metric });
+  const closing = planLines.at(-1) === MEASURING_QUALIFIER ? planLines.splice(-1) : [];
+  for (const l of [...planLines, ...aiUseLines(disclosure, digest), ...closing]) planOut(l);
   if (values["plan-only"]) {
-    if (values.json) io2.out(JSON.stringify({ kind: "crafthall-optimize/plan", format: 1, plan }, null, 2));
+    if (values.json) io2.out(JSON.stringify({ kind: "crafthall-optimize/plan", format: 2, plan, digest }, null, 2));
     say("Plan only: nothing was run and nothing was spent.");
     return EXIT.ok;
   }
@@ -3136,19 +3421,18 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
     io2.err(`refused: ${plan.refusal}`);
     return EXIT.refused;
   }
-  if (!values.yes) {
-    const answer = deps.confirm("Proceed? (y/N) ");
-    if (answer === null) {
-      io2.err("refused: no terminal to confirm the spending; re-run with --yes");
-      return EXIT.refused;
-    }
-    if (!answer) {
-      io2.err("refused: you declined; nothing was run");
-      return EXIT.refused;
-    }
+  if (values.yes) {
+    io2.err(YES_REFUSED);
+    return EXIT.refused;
   }
-  const identities = [...deps.machineIdentities(), ...deps.git.identities(repoRoot)];
-  const createdAt = deps.now().toISOString().replace(/\.\d+Z$/, "Z");
+  const refusal = refusalOfApproval({ deps: deps2, repoRoot, digest, confirmPlan });
+  if (refusal) {
+    io2.err(refusal);
+    return EXIT.refused;
+  }
+  const approval = createConsentAllowance(disclosure.requestCount);
+  const identities = [...deps2.machineIdentities(), ...deps2.git.identities(repoRoot)];
+  const createdAt = deps2.now().toISOString().replace(/\.\d+Z$/, "Z");
   const schedule = runSchedule(fixtures.map((f) => f.name), runsPerTask);
   const byName = new Map(fixtures.map((f) => [f.name, f]));
   const runs = [];
@@ -3160,10 +3444,10 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
   let stop = null;
   let interruptSignal = "";
   let failure = null;
-  const release = deps.trapInterrupts?.() ?? (() => void 0);
+  const release = deps2.trapInterrupts?.() ?? (() => void 0);
   const pendingInterrupt = async () => {
     await yieldToSignals();
-    const signal = deps.interrupted?.() ?? null;
+    const signal = deps2.interrupted?.() ?? null;
     if (signal) throw new InterruptedError(signal);
   };
   try {
@@ -3173,19 +3457,20 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
         stop = "run-cap";
         break;
       }
-      if (seq > 0 && deps.runner.claudeVersion() !== version) {
+      if (seq > 0 && deps2.runner.claudeVersion() !== version) {
         stop = "claude-code-version";
         break;
       }
       const f = byName.get(step.fixture);
-      const dir = deps.worktrees.add(repoRoot, f.commit);
+      const dir = deps2.worktrees.add(repoRoot, f.commit);
       let runError = null;
       try {
         await (async () => {
-          if (step.arm === "changed" && !deps.worktrees.apply(dir, patch)) throw new UsageError(`the patch did not apply in a fresh worktree of "${f.name}"`);
-          armConfig[step.arm] ??= configOf(deps, dir);
+          if (step.arm === "changed" && !deps2.worktrees.apply(dir, patch)) throw new UsageError(`the patch did not apply in a fresh worktree of "${f.name}"`);
+          armConfig[step.arm] ??= configOf(deps2, dir);
           const timeoutMs = f.caps.timeoutMin * 6e4;
-          const r = await deps.runner.claude(claudeArgs({ maxBudgetUsd: budgetOf(f), auth }), { cwd: dir, input: prompts.get(f.name), timeoutMs });
+          approval.spend();
+          const r = await deps2.runner.claude(claudeArgs({ maxBudgetUsd: budgetOf(f), auth }), { cwd: dir, input: prompts.get(f.name), timeoutMs });
           if (r.notFound) throw new EnvironmentError("`claude` disappeared from PATH during the comparison");
           if (r.timedOut) {
             exclusions.push({ seq, reason: "timeout" });
@@ -3197,7 +3482,7 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
             return;
           }
           const budgetHit = parsed.subtype === "error_max_budget_usd";
-          const oracleExitCode = parsed.isError ? null : await deps.runner.check(f.check, { cwd: dir, timeoutMs });
+          const oracleExitCode = parsed.isError ? null : await deps2.runner.check(f.check, { cwd: dir, timeoutMs });
           runs.push({ seq, fixture: f.name, arm: step.arm, oracleExitCode: budgetHit ? null : oracleExitCode, metrics: parsed.metrics });
           if (parsed.isError && !budgetHit) exclusions.push({ seq, reason: "run-error" });
           else if (isModelFallback(pins, modelPinKeyFor(step.arm, configuredOf(step.arm, f.name)), parsed.metrics.model, plannedModelMatcher(configuredOf(step.arm, f.name)))) exclusions.push({ seq, reason: "model-fallback" });
@@ -3207,7 +3492,7 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
         runError = e;
       }
       try {
-        deps.worktrees.remove(repoRoot, dir);
+        deps2.worktrees.remove(repoRoot, dir);
       } catch (e) {
         runError ??= e;
       }
@@ -3259,7 +3544,7 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
       },
       { identities }
     );
-    writeComparison(deps.fs, repoRoot, record, { identities });
+    writeComparison(deps2.fs, repoRoot, record, { identities });
   } catch (e) {
     if (e instanceof RecordPrivacyError || e instanceof RecordSchemaError) {
       io2.err(`${BIN_NAME}: comparison record not stored: ${e.message}`);
@@ -3293,17 +3578,17 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
   return EXIT.ok;
 });
 var completedRuns = (runs, exclusions) => (/* @__PURE__ */ new Set([...runs.map((r) => r.seq), ...exclusions.map((x) => x.seq)])).size;
-var report = (args, io2, deps) => guarded(io2, () => {
+var report = (args, io2, deps2) => guarded(io2, () => {
   const { values, positionals } = parse(args, { json: { type: "boolean" }, redact: { type: "boolean" } });
   if (positionals.length !== 1) throw new UsageError("expected one record: report <record.json|id> [--redact] [--json]");
   const arg = positionals[0];
   let record;
   if (/^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$/.test(arg)) {
-    const r = readComparison(deps.fs, repoRootOf(deps), arg);
+    const r = readComparison(deps2.fs, repoRootOf(deps2), arg);
     if (!r.ok) throw new UsageError(`no comparison record "${arg}" (${r.errors.map((e) => e.message).join("; ")})`);
     record = r.record;
   } else {
-    const text = deps.readFile(isAbsolute2(arg) ? arg : resolve2(deps.cwd, arg));
+    const text = deps2.readFile(isAbsolute2(arg) ? arg : resolve2(deps2.cwd, arg));
     if (text === void 0) throw new UsageError(`record file not found: ${arg}`);
     const r = parseRecord(text);
     if (!r.ok) throw new UsageError(`not a valid record: ${r.errors.map((e) => `${e.path || "/"} ${e.message}`).join("; ")}`);
@@ -3312,15 +3597,15 @@ var report = (args, io2, deps) => guarded(io2, () => {
   }
   let stored = record.labels;
   if (!stored) {
-    const root = deps.findRepoRoot(deps.cwd);
-    stored = costLabels(record.auth, root ? resolveBilling(deps, root, io2.err) : null);
+    const root = deps2.findRepoRoot(deps2.cwd);
+    stored = costLabels(record.auth, root ? resolveBilling(deps2, root, io2.err) : null);
   }
   record = { ...record, labels: withModelChange(stored, record.versions.modelByArm) };
   if (values.redact) {
-    const root = deps.findRepoRoot(deps.cwd);
-    const identities = [...deps.machineIdentities(), ...root ? deps.git.identities(root) : []];
+    const root = deps2.findRepoRoot(deps2.cwd);
+    const identities = [...deps2.machineIdentities(), ...root ? deps2.git.identities(root) : []];
     try {
-      record = redactRecord(record, { salt: deps.randomHex(), identities });
+      record = redactRecord(record, { salt: deps2.randomHex(), identities });
     } catch (e) {
       if (e instanceof RecordPrivacyError || e instanceof RecordSchemaError) {
         io2.err(`${BIN_NAME}: no share-safe copy: ${e.message}`);
@@ -3337,42 +3622,24 @@ var report = (args, io2, deps) => guarded(io2, () => {
 
 // src/import-usage.ts
 import { isAbsolute as isAbsolute3, resolve as resolve3 } from "node:path";
-var ROOT_FILES = ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "package.json", "pytest.ini", "pyproject.toml", "go.mod", "Cargo.toml"];
-var MAX_CONFIG_BYTES = 1024 * 1024;
-function collectConfig(deps, repoRoot) {
-  const out = [];
-  const add = (rel) => {
-    const text = deps.readFile(`${repoRoot}/${rel}`);
-    if (text !== void 0 && text.length <= MAX_CONFIG_BYTES) out.push({ path: rel, text });
-  };
-  ROOT_FILES.forEach(add);
-  const mdIn = (dir, depth) => {
-    for (const name of deps.fs.list(`${repoRoot}/${dir}`).sort()) {
-      if (name.endsWith(".md")) add(`${dir}/${name}`);
-      else if (depth > 0 && !name.startsWith(".")) mdIn(`${dir}/${name}`, depth - 1);
-    }
-  };
-  mdIn(".claude/rules", 1);
-  mdIn(".claude/agents", 0);
-  mdIn(".claude/commands", 1);
-  for (const name of deps.fs.list(`${repoRoot}/.claude/skills`).sort()) if (!name.startsWith(".")) add(`.claude/skills/${name}/SKILL.md`);
-  return out;
+function collectConfig2(deps2, repoRoot) {
+  return collectConfig({ readText: (p) => deps2.readFile(p), list: (p) => deps2.fs.list(p) }, repoRoot);
 }
-function readTranscriptFolder(deps, dir) {
+function readTranscriptFolder(deps2, dir) {
   const stats = emptyTranscriptStats();
   const sessions = [];
   const read = (p) => {
-    const t = deps.readFile(p);
+    const t = deps2.readFile(p);
     if (t !== void 0) sessions.push(readSessionFields(t, stats));
   };
-  for (const name of deps.fs.list(dir).sort()) {
+  for (const name of deps2.fs.list(dir).sort()) {
     if (name.endsWith(".jsonl")) read(`${dir}/${name}`);
-    else for (const sub of deps.fs.list(`${dir}/${name}/subagents`).sort()) if (sub.endsWith(".jsonl")) read(`${dir}/${name}/subagents/${sub}`);
+    else for (const sub of deps2.fs.list(`${dir}/${name}/subagents`).sort()) if (sub.endsWith(".jsonl")) read(`${dir}/${name}/subagents/${sub}`);
   }
   stats.sessions = sessions.length;
   return { sessions, stats };
 }
-var importUsage = (args, io2, deps) => guarded(io2, () => {
+var importUsage = (args, io2, deps2) => guarded(io2, () => {
   const { values, positionals } = parse(args, {
     "usage-file": { type: "string" },
     file: { type: "string" },
@@ -3382,15 +3649,15 @@ var importUsage = (args, io2, deps) => guarded(io2, () => {
   });
   if (positionals.length) throw new UsageError(`unexpected argument "${positionals[0]}". Paste the /usage rows on stdin or pass --usage-file <file>`);
   if (values.otel !== void 0) throw new UsageError("--otel is not built yet (moved to release 1); paste the /usage rows or pass --read-transcripts <dir>");
-  const repoRoot = repoRootOf(deps);
-  const abs = (p) => isAbsolute3(p) ? p : resolve3(deps.cwd, p);
+  const repoRoot = repoRootOf(deps2);
+  const abs = (p) => isAbsolute3(p) ? p : resolve3(deps2.cwd, p);
   const usageFile = values["usage-file"] ?? values.file;
   let usageText;
   if (usageFile !== void 0) {
-    const t = deps.readFile(abs(usageFile));
+    const t = deps2.readFile(abs(usageFile));
     if (t === void 0) throw new UsageError("the --usage-file was not found or is not a file");
     usageText = t;
-  } else usageText = deps.readStdin?.() ?? "";
+  } else usageText = deps2.readStdin?.() ?? "";
   let usage2;
   try {
     usage2 = parseUsageText(usageText);
@@ -3400,22 +3667,22 @@ var importUsage = (args, io2, deps) => guarded(io2, () => {
   }
   let transcripts = null;
   if (values["read-transcripts"] !== void 0) {
-    transcripts = readTranscriptFolder(deps, abs(values["read-transcripts"]));
+    transcripts = readTranscriptFolder(deps2, abs(values["read-transcripts"]));
     if (!transcripts.sessions.length) throw new UsageError("no session records (*.jsonl) in the folder given to --read-transcripts; pass a folder under ~/.claude/projects/");
   }
-  const identities = [...deps.git.identities(repoRoot), ...deps.machineIdentities()];
+  const identities = [...deps2.git.identities(repoRoot), ...deps2.machineIdentities()];
   const list = buildHypotheses({
     usage: usage2.recognized ? usage2 : null,
-    config: collectConfig(deps, repoRoot),
+    config: collectConfig2(deps2, repoRoot),
     transcripts,
     identities,
     repoRoot,
-    home: deps.homeDir?.() ?? void 0,
+    home: deps2.homeDir?.() ?? void 0,
     bin: BIN_NAME
   });
   const leaks = outputLeaks(list, identities);
   if (leaks.length) throw new Error(`privacy guard stopped the output (${leaks.map((l) => `${l.kind} at ${l.path}`).join(", ")})`);
-  enforceClaims(formatHypotheses(ownWording(list)), { labels: costLabels(void 0, readBilling(deps.fs, repoRoot)), report: false });
+  enforceClaims(formatHypotheses(ownWording(list)), { labels: costLabels(void 0, readBilling(deps2.fs, repoRoot)), report: false });
   if (values.json) io2.out(JSON.stringify(list, null, 2));
   else formatHypotheses(list).forEach((l) => io2.out(l));
   return EXIT.ok;
@@ -3423,36 +3690,13 @@ var importUsage = (args, io2, deps) => guarded(io2, () => {
 
 // src/usage.ts
 import { isAbsolute as isAbsolute4, resolve as resolve4 } from "node:path";
-var projectFolderName = (repoRoot) => repoRoot.replace(/[^A-Za-z0-9]/g, "-");
-function readUsageFolder(deps, dir) {
-  const stats = emptyTranscriptStats();
-  const sessions = [];
-  const names = /* @__PURE__ */ new Map();
-  let unnamed = 0;
-  const idOf = (name) => {
-    let id = names.get(name);
-    if (!id) names.set(name, id = printableSessionId(name) ?? `session-${++unnamed}`);
-    return id;
-  };
-  const read = (path, id, subagent) => {
-    const text = deps.readFile(path);
-    if (text !== void 0) sessions.push({ id, subagent, fields: readSessionFields(text, stats) });
-  };
-  for (const name of deps.fs.list(dir).sort()) {
-    if (name.endsWith(".jsonl")) read(`${dir}/${name}`, idOf(name.slice(0, -".jsonl".length)), false);
-    else
-      for (const sub of deps.fs.list(`${dir}/${name}/subagents`).sort())
-        if (sub.endsWith(".jsonl")) read(`${dir}/${name}/subagents/${sub}`, idOf(name), true);
-  }
-  stats.sessions = sessions.length;
-  return { sessions, stats };
-}
+var usageFs = (deps2) => ({ readText: (p) => deps2.readFile(p), list: (p) => deps2.fs.list(p) });
 function parseDays(raw2) {
   if (raw2 === void 0) return DEFAULT_USAGE_DAYS;
   if (!/^\d+$/.test(raw2) || Number(raw2) < 1 || Number(raw2) > MAX_USAGE_DAYS) throw new UsageError(`--days must be a whole number from 1 to ${MAX_USAGE_DAYS}, got "${raw2}"`);
   return Number(raw2);
 }
-function usageReport(args, deps) {
+function usageReport(args, deps2) {
   const { values, positionals } = parse(args, {
     "read-transcripts": { type: "string" },
     days: { type: "string" },
@@ -3461,59 +3705,48 @@ function usageReport(args, deps) {
   });
   if (positionals.length) throw new UsageError(`unexpected argument "${positionals[0]}"`);
   const days = parseDays(values.days);
-  const repoRoot = repoRootOf(deps);
-  const abs = (p) => isAbsolute4(p) ? p : resolve4(deps.cwd, p);
-  let usage2 = null;
+  const repoRoot = repoRootOf(deps2);
+  const abs = (p) => isAbsolute4(p) ? p : resolve4(deps2.cwd, p);
+  let usageText = null;
   const usageFile = values["usage-file"];
   if (usageFile !== void 0) {
-    const text = usageFile === "-" ? deps.readStdin?.() ?? "" : deps.readFile(abs(usageFile));
+    const text = usageFile === "-" ? deps2.readStdin?.() ?? "" : deps2.readFile(abs(usageFile));
     if (text === void 0) throw new UsageError("the --usage-file was not found or is not a file");
-    try {
-      const parsed = parseUsageText(text);
-      usage2 = parsed.recognized ? parsed : null;
-    } catch (e) {
-      if (e instanceof UsageParseError) throw new UsageError(e.message);
-      throw e;
-    }
+    usageText = text;
   }
   const given = values["read-transcripts"];
   let dir;
   if (given !== void 0) dir = abs(given);
   else {
-    const home = deps.homeDir?.() ?? null;
+    const home = deps2.homeDir?.() ?? null;
     if (!home) throw new UsageError("cannot find your home directory; pass --read-transcripts <dir> (a folder under ~/.claude/projects/)");
-    dir = `${home.replace(/[\\/]+$/, "")}/.claude/projects/${projectFolderName(repoRoot)}`;
+    dir = claudeProjectFolder(home, repoRoot);
   }
-  const { sessions, stats } = readUsageFolder(deps, dir);
-  if (!sessions.length)
-    throw new UsageError(
-      given !== void 0 ? "no session records (*.jsonl) in the folder given to --read-transcripts; pass a folder under ~/.claude/projects/" : "no session records for this repository in Claude Code's project folder (~/.claude/projects/); run Claude Code here first or pass --read-transcripts <dir>"
-    );
-  const identities = [...deps.git.identities(repoRoot), ...deps.machineIdentities()];
-  const report2 = buildTokenUsage({
-    sessions,
-    stats,
-    now: deps.now(),
-    days,
-    source: given !== void 0 ? "read-transcripts" : "project-folder",
-    usage: usage2,
-    config: collectConfig(deps, repoRoot),
-    identities,
-    repoRoot,
-    home: deps.homeDir?.() ?? void 0,
-    bin: BIN_NAME
-  });
-  const leaks = outputLeaks(report2, identities);
-  if (leaks.length) throw new Error(`privacy guard stopped the output (${leaks.map((l) => `${l.kind} at ${l.path}`).join(", ")})`);
-  const own = {
-    ...report2,
-    improvements: report2.improvements.map((h) => h.nativeRow ? { ...h, change: "native /usage row", patch: "the change the row describes" } : h)
-  };
-  enforceClaims(formatTokenUsage(own), { labels: costLabels(void 0, readBilling(deps.fs, repoRoot)), report: false });
-  return { report: report2, json: values.json === true };
+  try {
+    const report2 = analyzeUsage({
+      fs: usageFs(deps2),
+      repoRoot,
+      sessionsDir: dir,
+      source: given !== void 0 ? "read-transcripts" : "project-folder",
+      days,
+      now: deps2.now(),
+      usageText,
+      identities: [...deps2.git.identities(repoRoot), ...deps2.machineIdentities()],
+      home: deps2.homeDir?.() ?? void 0,
+      bin: BIN_NAME
+    });
+    return { report: report2, json: values.json === true };
+  } catch (e) {
+    if (e instanceof UsageParseError) throw new UsageError(e.message);
+    if (e instanceof UsageSourceError)
+      throw new UsageError(
+        given !== void 0 ? "no session records (*.jsonl) in the folder given to --read-transcripts; pass a folder under ~/.claude/projects/" : "no session records for this repository in Claude Code's project folder (~/.claude/projects/); run Claude Code here first or pass --read-transcripts <dir>"
+      );
+    throw e;
+  }
 }
-var usage = (args, io2, deps) => guarded(io2, () => {
-  const { report: report2, json } = usageReport(args, deps);
+var usage = (args, io2, deps2) => guarded(io2, () => {
+  const { report: report2, json } = usageReport(args, deps2);
   if (json) io2.out(JSON.stringify(report2, null, 2));
   else formatTokenUsage(report2).forEach((l) => io2.out(l));
   return EXIT.ok;
@@ -3542,7 +3775,7 @@ var versionLine = () => `${BIN_NAME} ${DISPLAY_VERSION} (record schema ${SCHEMA_
 function helpText() {
   const width = Math.max(...COMMANDS.map((c) => c.path.join(" ").length));
   return [
-    `${PRODUCT_NAME} \u2013 measure whether a change to your Claude Code setup saves cost while your tasks still pass.`,
+    `${PRODUCT_NAME} \u2013 measure whether a change to your Claude Code setup saves cost while your fixtures still pass.`,
     "Runs on this machine. Makes no network call of its own; the only traffic is your own `claude -p` runs during `compare`.",
     "",
     `Usage: ${BIN_NAME} <command> [options]`,
@@ -3561,20 +3794,20 @@ function helpText() {
     "`report --redact` prints a share-safe copy of a record."
   ].join("\n");
 }
-function main(argv, io2, deps) {
-  if (argv[0] === PLUGIN_FLAG) return pluginMain(argv.slice(1), io2, deps);
+function main(argv, io2, deps2) {
+  if (argv[0] === PLUGIN_FLAG) return pluginMain(argv.slice(1), io2, deps2);
   const internal = (e) => {
     io2.err(`${BIN_NAME}: internal error: ${e instanceof Error ? e.message : String(e)}`);
     return EXIT.internal;
   };
   try {
-    const code = run(argv, io2, deps);
+    const code = run(argv, io2, deps2);
     return typeof code === "number" ? code : code.catch(internal);
   } catch (e) {
     return internal(e);
   }
 }
-function run(argv, io2, deps) {
+function run(argv, io2, deps2) {
   const [first] = argv;
   if (first === void 0 || first === "-h" || first === "--help" || first === "help") {
     io2.out(helpText());
@@ -3601,11 +3834,11 @@ ${command.summary}.`);
     return EXIT.usage;
   }
   const handler = HANDLERS[command.path.join(" ")];
-  if (!handler || !deps) {
+  if (!handler || !deps2) {
     io2.err(`${BIN_NAME}: \`${command.path.join(" ")}\` has no handler.`);
     return EXIT.internal;
   }
-  return handler(rest, io2, deps);
+  return handler(rest, io2, deps2);
 }
 var PLUGIN_FLAG = "--plugin";
 var CONFIRMED_FLAG = "--confirmed";
@@ -3617,10 +3850,11 @@ function pluginArgv(rest) {
     if (confirmed) return { error: `${CONFIRMED_FLAG} applies to compare only` };
     return args;
   }
+  if (args.some((a) => /^--confirm-plan(=.*)?$/.test(a))) return { error: `--confirm-plan is for scripted runs; in Claude Code, confirm the plan in the chat` };
   const own = (a) => /^--(yes|plan-only)(=.*)?$/.test(a);
-  return ["compare", ...args.slice(1).filter((a) => !own(a)), confirmed ? "--yes" : "--plan-only"];
+  return ["compare", ...args.slice(1).filter((a) => !own(a)), ...confirmed ? [] : ["--plan-only"]];
 }
-function pluginMain(rest, io2, deps) {
+function pluginMain(rest, io2, deps2) {
   const argv = pluginArgv(rest);
   if (!Array.isArray(argv)) {
     io2.err(`${BIN_NAME}: ${PLUGIN_FLAG}: ${argv.error}`);
@@ -3631,21 +3865,22 @@ function pluginMain(rest, io2, deps) {
     for (const l of held) io2.err(l);
     return code2;
   };
-  const noTerminal = { confirm: () => null, ask: () => null, readStdin: () => null };
-  const code = main(argv, { out: io2.out, err: (l) => held.push(l) }, deps && { ...deps, ...noTerminal });
+  const confirmed = rest[0] === CONFIRMED_FLAG;
+  const noTerminal = { confirm: () => confirmed ? true : null, ask: () => null, readStdin: () => null };
+  const code = main(argv, { out: io2.out, err: (l) => held.push(l) }, deps2 && { ...deps2, ...noTerminal });
   return typeof code === "number" ? flush(code) : code.then(flush);
 }
 
 // src/node-deps.ts
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, mkdtempSync, openSync, readFileSync as readFileSync2, readSync, rmSync as rmSync2, statSync } from "node:fs";
+import { closeSync, mkdirSync as mkdirSync2, mkdtempSync, openSync, readFileSync as readFileSync2, readSync, rmSync as rmSync2, statSync, writeFileSync as writeFileSync2 } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
-import { join as join4 } from "node:path";
+import { dirname as dirname3, join as join5 } from "node:path";
 
 // src/node-store.ts
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join as join3, resolve as resolve5 } from "node:path";
+import { dirname as dirname2, join as join4, resolve as resolve5 } from "node:path";
 var nodeStoreFs = {
   readText: (p) => existsSync(p) ? readFileSync(p, "utf8") : void 0,
   writeText: (p, text) => writeFileSync(p, text, { encoding: "utf8", mode: 384 }),
@@ -3658,20 +3893,13 @@ var nodeStoreFs = {
   }
 };
 function findRepoRoot(start) {
-  for (let dir = resolve5(start); ; dir = dirname(dir)) {
-    if (existsSync(join3(dir, ".git"))) return dir;
-    if (dirname(dir) === dir) return null;
+  for (let dir = resolve5(start); ; dir = dirname2(dir)) {
+    if (existsSync(join4(dir, ".git"))) return dir;
+    if (dirname2(dir) === dir) return null;
   }
 }
 
 // src/node-deps.ts
-var COMMON_BRANCHES = /* @__PURE__ */ new Set(["main", "master", "trunk", "develop", "dev", "HEAD"]);
-var BRANCH_PREFIXES = /* @__PURE__ */ new Set(["feature", "feat", "fix", "bugfix", "hotfix", "release", "chore", "docs", "refactor", "test", "tests", "users", "user"]);
-function branchIdentities(branch) {
-  if (!branch || COMMON_BRANCHES.has(branch)) return [];
-  const segments = branch.split("/").filter((s) => s && !BRANCH_PREFIXES.has(s.toLowerCase()) && !COMMON_BRANCHES.has(s));
-  return [.../* @__PURE__ */ new Set([branch, ...segments])];
-}
 var INTERRUPTS = /* @__PURE__ */ new Set(["SIGINT", "SIGTERM"]);
 var errorCode = (r) => r.error?.code;
 var throwIfInterrupted = (r) => {
@@ -3836,7 +4064,7 @@ var createNodeWorktrees = (timeoutMs = GIT_TIMEOUT_MS) => {
   };
   return {
     add: (repoRoot, commit) => {
-      const dir = mkdtempSync(join4(tmpdir(), `${BIN_NAME}-run-`));
+      const dir = mkdtempSync(join5(tmpdir(), `${BIN_NAME}-run-`));
       let r;
       try {
         r = git(repoRoot, ["worktree", "add", "--detach", "--quiet", dir, commit]);
@@ -3896,6 +4124,16 @@ function terminalAsk(question) {
     if (fd !== null) closeSync(fd);
   }
 }
+function createFileOnce(path, text) {
+  mkdirSync2(dirname3(path), { recursive: true, mode: 448 });
+  try {
+    writeFileSync2(path, text, { encoding: "utf8", mode: 384, flag: "wx" });
+    return true;
+  } catch (e) {
+    if (e.code === "EEXIST") return false;
+    throw e;
+  }
+}
 var nodeDeps = (cwd = process.cwd(), options2 = {}) => {
   const interrupts = createInterruptControl();
   return {
@@ -3929,6 +4167,7 @@ ${r.stderr}`);
     hasEnv: (name) => (process.env[name] ?? "") !== "",
     runner: createNodeRunner(interrupts),
     worktrees: options2.gitTimeoutMs === void 0 ? nodeWorktrees : createNodeWorktrees(options2.gitTimeoutMs),
+    createOnce: createFileOnce,
     confirm: terminalConfirm,
     ask: terminalAsk,
     trapInterrupts: () => interrupts.trap(),
@@ -3955,9 +4194,11 @@ ${r.stderr}`);
 var TEST_OPTIONS = /* @__PURE__ */ Symbol.for("crafthall-optimize.test.node-deps-options");
 var raw = globalThis[TEST_OPTIONS];
 var options = typeof raw?.gitTimeoutMs === "number" && raw.gitTimeoutMs > 0 ? { gitTimeoutMs: raw.gitTimeoutMs } : {};
+var deps = nodeDeps(process.cwd(), options);
+if (raw?.approveInTerminal === true) deps.confirm = () => true;
 var io = { out: (l) => process.stdout.write(`${l}
 `), err: (l) => process.stderr.write(`${l}
 `) };
-void Promise.resolve(main(process.argv.slice(2), io, nodeDeps(process.cwd(), options))).then((code) => {
+void Promise.resolve(main(process.argv.slice(2), io, deps)).then((code) => {
   process.exitCode = code;
 });

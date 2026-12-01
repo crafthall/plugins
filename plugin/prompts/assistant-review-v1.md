@@ -2,6 +2,7 @@
 name: crafthall-hq-assistant-review
 version: 1
 sha256: 1a1ee536534c1f321367dec70619e1235b3384b0fb8e762dc7768c80534865ad
+usage: opt-in - only with /crafthall:open --report --assistant, or after the user says yes in the chat
 ---
 Review the Claude Code agent team defined in this repository. One read-only pass: change no file, run nothing that
 changes anything, ask no follow-up questions.

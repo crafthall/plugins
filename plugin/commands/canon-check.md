@@ -3,11 +3,11 @@ description: Check this repository's Crafthall Canon offline – problems, then 
 argument-hint: "[<id>|--all] [--json]"
 allowed-tools: Bash(node:*), Bash(echo:*), Read, Grep, Glob
 ---
-<!-- Generated from Crafthall Canon 0.5.0 plugin/commands/check.md by the Crafthall HQ build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Canon 0.6.0 plugin/commands/check.md by the Crafthall build: edit the source, not this copy. -->
 
 ## Crafthall Canon output
 
-!`node "${CLAUDE_PLUGIN_ROOT}/scripts/hub.mjs" --plugin-name crafthall-hq check $ARGUMENTS 2>&1; echo "crafthall-canon exit code: $?"`
+!`node "${CLAUDE_PLUGIN_ROOT}/scripts/hub.mjs" --plugin-name crafthall check $ARGUMENTS 2>&1; echo "crafthall-canon exit code: $?"`
 
 ## Your task
 
@@ -15,7 +15,7 @@ Arguments the user typed: $ARGUMENTS
 
 The output above comes from the `hub` command line bundled in this plugin (`scripts/hub.mjs`, the Crafthall Product
 Hub core): it read the product hubs under `docs/crafthall/canon/` (or `--hub-dir`) of this repository on this machine;
-nothing was sent and no account is used. No product id means `--all`. This command is `/crafthall-hq:canon-check`;
+nothing was sent and no account is used. No product id means `--all`. This command is `/crafthall:canon-check`;
 use that name when you tell the user to run it again.
 
 1. Exit code 2 is a usage error and 3 an internal error (a bug or an unreadable file): show the error line as printed
@@ -30,8 +30,8 @@ use that name when you tell the user to run it again.
    - With `--json`, do not print the JSON: summarise it the same way (verdict, problems, products with findings).
 3. End with one line on what to do next: fix the problems first (the first one, with its file), else the first
    finding; offer to make that fix and make it only after the user says yes. For a semantic read (pages that
-   contradict each other or the code), point to the skill `crafthall-hq:hub-check`. If there is no hub, point
-   to the skill `crafthall-hq:project-init`.
+   contradict each other or the code), point to the skill `crafthall:hub-check`. If there is no hub, point
+   to the skill `crafthall:project-init`.
 
 Never edit a file without the user's yes, never weaken or skip a check, and do not run anything else to "confirm"
 the result – the output above is the result.

@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "crafthall-hq": {
+    "crafthall": {
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/crafthall-hq.mjs", "mcp"]
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/crafthall.mjs", "mcp"]
     }
   }
 }

@@ -1,5 +1,5 @@
 {
-  "description": "Crafthall HQ: a one-line welcome in the first new session after install (#642), and once a note when a standalone Crafthall Optimize or Crafthall Canon plugin is installed too (#1386). Silent afterwards.",
+  "description": "Crafthall: a one-line welcome in the first new session after install (#642), and once a note when a standalone Crafthall Optimize or Crafthall Canon plugin is installed too (#1386). Silent afterwards.",
   "hooks": {
     "SessionStart": [
       {

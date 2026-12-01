@@ -712,6 +712,78 @@ function loadProductDocs(source, { hubDir = resolveHubDir((p) => source.isDir(p)
   return { products, errors };
 }
 
+// src/use-cases.ts
+var USE_CASE_STATUSES = ["current", "planned", "deferred", "retired"];
+var USE_CASE_ID = /^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d{2,}$/;
+var FEATURE_STATUSES_WITH_USE_CASES = ["building", "built", "partial"];
+function readUseCases(text) {
+  const out = [];
+  let current = null;
+  let fence = false;
+  String(text ?? "").split(/\r?\n/).forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    if (fence) return;
+    const h = /^##\s+([A-Z][A-Z0-9-]*\d)\s*[·\-–—:]\s+(.+?)\s*$/.exec(line);
+    if (/^##\s/.test(line)) {
+      current = h && USE_CASE_ID.test(h[1]) ? { id: h[1], title: h[2], status: "", fields: {}, features: [], line: i + 1 } : null;
+      if (current) out.push(current);
+      return;
+    }
+    if (!current) return;
+    const f = /^\s*[-*]\s+\*\*([^*:]+):?\*\*:?\s*(.*)$/.exec(line);
+    if (!f) return;
+    const label = f[1].trim().toLowerCase();
+    const value = f[2].trim();
+    current.fields[label] = value;
+    if (label === "status") current.status = value.replace(/[`*_]/g, "").split(/\s/)[0]?.toLowerCase() ?? "";
+    if (label === "features") current.features = [...value.matchAll(/\]\((?:\.\/)?features\/([a-z0-9-]+)\.md(?:#[^)]*)?\)/g)].map((m) => m[1]);
+  });
+  return out;
+}
+function featureUseCases(raw) {
+  if (raw == null) return null;
+  return raw.replace(/^\[|\]$/g, "").split(",").map((s) => s.trim().replace(/^['"]|['"]$/g, "")).filter(Boolean);
+}
+var PAGE = "business-product/use-cases.md";
+function useCaseProblems(useCases, features) {
+  const problems = [];
+  const add = (file, message) => problems.push({ file, message });
+  const byId = /* @__PURE__ */ new Map();
+  for (const uc of useCases) {
+    if (byId.has(uc.id)) add(PAGE, `${uc.id} is defined twice (lines ${byId.get(uc.id)?.line} and ${uc.line}) \u2013 an id is never reused`);
+    else byId.set(uc.id, uc);
+    if (!USE_CASE_STATUSES.includes(uc.status)) add(PAGE, `${uc.id}: status "${uc.status || "none"}" \u2013 use one of ${USE_CASE_STATUSES.join(", ")}`);
+  }
+  const named = /* @__PURE__ */ new Map();
+  for (const f of features) {
+    const file = `business-product/features/${f.slug}.md`;
+    if (f.useCases == null) {
+      if (f.status && FEATURE_STATUSES_WITH_USE_CASES.includes(f.status)) add(file, `feature "${f.status}" names no use case \u2013 add \`use-cases: [<id>]\` (ids in ${PAGE}), or \`use-cases: []\` for a supporting capability`);
+      continue;
+    }
+    for (const id of f.useCases) {
+      const uc = byId.get(id);
+      if (!uc) add(file, `use case ${id} is not in ${PAGE}`);
+      else if (uc.status === "retired" && f.status !== "removed") add(file, `use case ${id} is retired \u2013 name the use case that replaced it`);
+      if (!named.has(id)) named.set(id, /* @__PURE__ */ new Set());
+      named.get(id)?.add(f.slug);
+    }
+  }
+  for (const uc of byId.values()) {
+    const fromFeatures = named.get(uc.id) ?? /* @__PURE__ */ new Set();
+    const listed = new Set(uc.features);
+    const missing = [...fromFeatures].filter((s) => !listed.has(s)).sort();
+    const extra = [...listed].filter((s) => !fromFeatures.has(s)).sort();
+    if (missing.length) add(PAGE, `${uc.id}: features name it but its Features line does not link them: ${missing.join(", ")}`);
+    if (extra.length) add(PAGE, `${uc.id}: Features line links ${extra.join(", ")}, whose front matter does not name ${uc.id}`);
+    if (uc.status === "current") {
+      if (!listed.size && !fromFeatures.size) add(PAGE, `${uc.id}: current use case without a feature`);
+      if (!(uc.fields["verified by"] ?? "").trim()) add(PAGE, `${uc.id}: current use case without a "Verified by" line (the test that shows a user can do it)`);
+    }
+  }
+  return problems;
+}
+
 // src/check.ts
 var FRONT_KEYS = FRONT_MATTER_KEYS;
 var KEBAB = "[a-z0-9]+(?:-[a-z0-9]+)*";
@@ -732,6 +804,7 @@ var LAYOUT = {
     "business-product/experiments.md",
     "business-product/features/README.md",
     "business-product/features/candidates.md",
+    "business-product/use-cases.md",
     "architecture-engineering/overview.md",
     "architecture-engineering/components-and-data-flows.md",
     "architecture-engineering/technology-stack.md",
@@ -872,6 +945,14 @@ function checkConsistency(id, files, { read, appTags, base = `${HUB_DIR}/${id}` 
     if (catalog && !listed.has(slug)) add("catalog", `${base}/${f}`, `${base}/${f}: not in the feature catalog (business-product/features/README.md)`);
   }
   for (const slug of listed) if (!has(`business-product/features/${slug}.md`)) add("catalog", `${base}/business-product/features/README.md`, `${base}/business-product/features/README.md: catalog row links ${slug}.md, which does not exist`);
+  if (has("business-product/use-cases.md")) {
+    const useCases = readUseCases(read("business-product/use-cases.md"));
+    const featureList = features.map((f) => {
+      const meta2 = frontKeys(read(f)) || {};
+      return { slug: f.split("/").pop().replace(/\.md$/, ""), status: meta2.status, useCases: featureUseCases(meta2["use-cases"]) };
+    });
+    for (const p of useCaseProblems(useCases, featureList)) add("use-case", `${base}/${p.file}`, `${base}/${p.file}: ${p.message}`);
+  }
   const index = has("architecture-engineering/decisions/README.md") ? read("architecture-engineering/decisions/README.md") : null;
   for (const f of [...files].filter((p) => /^architecture-engineering\/decisions\/\d{4}-[^/]+\.md$/.test(p))) {
     const name = f.split("/").pop();
@@ -1348,21 +1429,26 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 var HQ_TIMEOUT_MS = 12e4;
+var HQ_NAMES = ["crafthall", "crafthall-hq"];
 function pluginScript(installPath) {
   try {
     const mcp = JSON.parse(readFileSync(join(installPath, ".mcp.json"), "utf8"));
     for (const s of Object.values(mcp.mcpServers || {})) {
       const arg = (s.args || []).find((a) => /\.m?js$/.test(a));
       if (s.command === "node" && arg) {
-        const f2 = arg.replace("${CLAUDE_PLUGIN_ROOT}", installPath);
-        if (existsSync(f2)) return f2;
+        const f = arg.replace("${CLAUDE_PLUGIN_ROOT}", installPath);
+        if (existsSync(f)) return f;
       }
     }
   } catch {
   }
-  const f = join(installPath, "scripts", "crafthall-hq.mjs");
-  return existsSync(f) ? f : null;
+  for (const name of HQ_NAMES) {
+    const f = join(installPath, "scripts", `${name}.mjs`);
+    if (existsSync(f)) return f;
+  }
+  return null;
 }
+var HQ_MISSING = "Crafthall is not installed (no Claude Code plugin crafthall, no crafthall on PATH, no --hq)";
 var asCommand = (file) => /\.(m|c)?js$/.test(file) ? { command: process.execPath, args: [file] } : { command: file, args: [] };
 function findHq({ flag = null, env = process.env, cwd = process.cwd() } = {}) {
   if (flag) {
@@ -1374,7 +1460,7 @@ function findHq({ flag = null, env = process.env, cwd = process.cwd() } = {}) {
   try {
     const installed = JSON.parse(readFileSync(join(claudeDir, "plugins", "installed_plugins.json"), "utf8"));
     for (const [key, entries] of Object.entries(installed.plugins || {})) {
-      if (!key.startsWith("crafthall-hq@")) continue;
+      if (!HQ_NAMES.some((name) => key.startsWith(`${name}@`))) continue;
       for (const e of entries || []) {
         const script = e.installPath ? pluginScript(e.installPath) : null;
         if (script) return { ...asCommand(script), via: "plugin", label: `Claude Code plugin ${key}` };
@@ -1383,29 +1469,33 @@ function findHq({ flag = null, env = process.env, cwd = process.cwd() } = {}) {
   } catch {
   }
   for (const d of (env.PATH || "").split(delimiter).filter(Boolean)) {
-    const f = join(d, "crafthall-hq");
-    if (existsSync(f) && statSync(f).isFile()) return { command: f, args: [], via: "path", label: f };
+    for (const name of HQ_NAMES) {
+      const f = join(d, name);
+      if (existsSync(f) && statSync(f).isFile()) return { command: f, args: [], via: "path", label: f };
+    }
   }
-  return { missing: "Crafthall HQ is not installed (no Claude Code plugin crafthall-hq, no crafthall-hq on PATH, no --hq)" };
+  return { missing: HQ_MISSING };
 }
+var HQ_SETTING_PREFIX = "CRAFTHALL_";
 function offlineHqEnv(env, configDir) {
   const out = {};
-  for (const [k, v] of Object.entries(env)) if (!k.startsWith("CRAFTHALL_HQ_")) out[k] = v;
+  for (const [k, v] of Object.entries(env)) if (!k.startsWith(HQ_SETTING_PREFIX)) out[k] = v;
+  out.CRAFTHALL_CONFIG_DIR = configDir;
   out.CRAFTHALL_HQ_CONFIG_DIR = configDir;
   return out;
 }
 function hqOutcome(status, stdout, stderr) {
   const firstLine2 = (s) => s.split("\n").map((l) => l.trim()).find(Boolean) || "";
-  if (status === 3) return { kind: "nothing-checked", message: firstLine2(stderr) || firstLine2(stdout) || "Crafthall HQ found no Claude Code agent team (.claude/agents/*.md) \u2013 nothing checked" };
-  if (status !== 0 && status !== 1) return { kind: "failed", message: `Crafthall HQ exited with ${status ?? "a signal"}${firstLine2(stderr) ? `: ${firstLine2(stderr)}` : ""}` };
+  if (status === 3) return { kind: "nothing-checked", message: firstLine2(stderr) || firstLine2(stdout) || "Crafthall found no Claude Code agent team (.claude/agents/*.md) \u2013 nothing checked" };
+  if (status !== 0 && status !== 1) return { kind: "failed", message: `Crafthall exited with ${status ?? "a signal"}${firstLine2(stderr) ? `: ${firstLine2(stderr)}` : ""}` };
   let j;
   try {
     j = JSON.parse(stdout);
   } catch {
-    return { kind: "failed", message: "Crafthall HQ did not print a JSON result" };
+    return { kind: "failed", message: "Crafthall did not print a JSON result" };
   }
-  if (j.offline !== true) return { kind: "failed", message: "Crafthall HQ did not run offline" };
-  if (typeof j.verdict !== "string") return { kind: "failed", message: "Crafthall HQ printed no verdict" };
+  if (j.offline !== true) return { kind: "failed", message: "Crafthall did not run offline" };
+  if (typeof j.verdict !== "string") return { kind: "failed", message: "Crafthall printed no verdict" };
   const str2 = (v) => typeof v === "string" && v ? v : null;
   const hints = (j.result?.quality?.findings || []).slice(0, 5).map((f) => {
     const e = (f.evidence || [])[0];
@@ -1417,7 +1507,7 @@ function runHqOffline(root, loc, env = process.env) {
   const config = mkdtempSync(join(tmpdir(), "hub-init-hq-"));
   try {
     const r = spawnSync(loc.command, [...loc.args, root, "--json"], { cwd: root, env: offlineHqEnv(env, config), encoding: "utf8", timeout: HQ_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
-    if (r.error) return { kind: "failed", message: `could not start Crafthall HQ (${loc.label}): ${r.error.message}` };
+    if (r.error) return { kind: "failed", message: `could not start Crafthall (${loc.label}): ${r.error.message}` };
     return hqOutcome(r.status, r.stdout, r.stderr);
   } finally {
     rmSync(config, { recursive: true, force: true });
@@ -1526,13 +1616,13 @@ function contentFiles(files, { hubDir = HUB_DIR, apps = null } = {}) {
 var cell = (s) => s.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
 function hqStatusRow(hq, today) {
   if (hq.kind === "checked") {
-    const by = [hq.version && `Crafthall HQ ${hq.version}`, hq.rulesBuild && `rules ${hq.rulesBuild}`].filter(Boolean).join(", ");
-    return `| Crafthall HQ team check | ${cell(hq.verdict)} \u2013 ${today}${by ? `, ${cell(by)}` : ""} |`;
+    const by = [hq.version && `Crafthall ${hq.version}`, hq.rulesBuild && `rules ${hq.rulesBuild}`].filter(Boolean).join(", ");
+    return `| Crafthall agents check | ${cell(hq.verdict)} \u2013 ${today}${by ? `, ${cell(by)}` : ""} |`;
   }
-  return `| Crafthall HQ team check | not run \u2013 ${cell(hq.kind === "failed" ? `failed: ${hq.message}` : hq.message)} (${today}) |`;
+  return `| Crafthall agents check | not run \u2013 ${cell(hq.kind === "failed" ? `failed: ${hq.message}` : hq.message)} (${today}) |`;
 }
 function initChangelogLine(hq, optimize, today) {
-  const hqPart = hq.kind === "checked" ? `Crafthall HQ team check ${hq.exitCode === 0 ? "OK" : "found things to improve"} (offline)` : "Crafthall HQ team check not run (see Status)";
+  const hqPart = hq.kind === "checked" ? `Crafthall agents check ${hq.exitCode === 0 ? "OK" : "found things to improve"} (offline)` : "Crafthall agents check not run (see Status)";
   const optPart = optimize.kind === "recorded" ? "Optimize baseline recorded" : "Optimize baseline skipped (no offline baseline yet)";
   return `- ${today} \u2013 Started as a Crafthall project (\`canon init\`): ${hqPart}; ${optPart}.`;
 }
@@ -1540,7 +1630,7 @@ function recordInReadme(readme, row, line) {
   const lines = readme.split("\n");
   const status = lines.findIndex((l) => /^## Status\s*$/.test(l));
   if (status < 0) throw new Error('hub README has no "## Status" section');
-  const old = lines.findIndex((l, i) => i > status && l.startsWith("| Crafthall HQ team check |"));
+  const old = lines.findIndex((l, i) => i > status && (l.startsWith("| Crafthall agents check |") || l.startsWith("| Crafthall HQ team check |")));
   if (old >= 0) lines[old] = row;
   else {
     let end = status + 1;
@@ -1556,7 +1646,7 @@ function recordInReadme(readme, row, line) {
   return lines.join("\n");
 }
 function initProject(ports, o) {
-  const { today, dryRun = false, agentRules = true, bootstrap = "repo", bootstrapHint = "the bootstrap skill", hqCommand = "crafthall-hq", hubDir = HUB_DIR } = o;
+  const { today, dryRun = false, agentRules = true, bootstrap = "repo", bootstrapHint = "the bootstrap skill", hqCommand = "crafthall", hubDir = HUB_DIR } = o;
   const steps = [];
   const confirm = [];
   const summary = { schemaVersion: INIT_SUMMARY_SCHEMA_VERSION, tool: "hub", command: "init", ok: false, id: null, name: null, dir: null, stage: null, dryRun, steps, hq: null, hub: null, confirm };
@@ -1596,26 +1686,26 @@ function initProject(ports, o) {
   let hq;
   if (dryRun) {
     hq = { kind: "missing", message: "dry run" };
-    steps.push({ id: "hq-check", status: "dry-run", message: "would run the Crafthall HQ team check offline (when HQ is installed)" });
+    steps.push({ id: "hq-check", status: "dry-run", message: "would run the Crafthall agents check offline (when Crafthall is installed)" });
   } else {
     hq = ports.hq();
     if (hq.kind === "checked") {
       summary.hq = hq;
       steps.push({ id: "hq-check", status: "done", message: hq.verdict, lines: hq.hints });
-      if (hq.exitCode === 1) confirm.push(`Fix or record the Crafthall HQ hints above (re-run: ${hqCommand}).`);
+      if (hq.exitCode === 1) confirm.push(`Fix or record the Crafthall hints above (re-run: ${hqCommand}).`);
     } else if (hq.kind === "failed") {
       steps.push({ id: "hq-check", status: "failed", message: `${hq.message}; nothing recorded` });
       confirm.push(`Re-run the team check by hand: ${hqCommand}.`);
     } else {
       steps.push({ id: "hq-check", status: "skipped", message: hq.message });
-      confirm.push(hq.kind === "missing" ? `Check the agent team with Crafthall HQ once it is installed (${hqCommand}).` : `Add the agent team (.claude/agents/*.md) and check it with ${hqCommand}.`);
+      confirm.push(hq.kind === "missing" ? `Check the agent team with Crafthall once it is installed (${hqCommand}).` : `Add the agent team (.claude/agents/*.md) and check it with ${hqCommand}.`);
     }
   }
   const opt = dryRun ? { kind: "missing", note: "dry run" } : ports.optimize();
   if (opt.kind === "recorded") steps.push({ id: "optimize-baseline", status: "done", message: opt.message });
   else steps.push({ id: "optimize-baseline", status: dryRun ? "dry-run" : "skipped", message: dryRun ? "would record the Optimize baseline (skipped while Optimize has none)" : opt.note });
   if (dryRun) {
-    steps.push({ id: "summary", status: "dry-run", message: `would record the HQ result in ${s.dir}/README.md (Status, Changelog) and run canon check ${s.id}` });
+    steps.push({ id: "summary", status: "dry-run", message: `would record the agents check result in ${s.dir}/README.md (Status, Changelog) and run canon check ${s.id}` });
     summary.ok = true;
     return summary;
   }
@@ -1633,7 +1723,7 @@ function initProject(ports, o) {
     steps.push({ id: "summary", status: "failed", message: `canon check ${s.id} \u2013 ${hub.problems.length} problem(s)`, lines: hub.problems });
     return summary;
   }
-  steps.push({ id: "summary", status: "done", message: `HQ result recorded in ${readmePath} (Status, Changelog); canon check ${s.id} \u2013 OK, completeness ${pct2}, ${hub.findings.length} finding(s) (drafts are expected)` });
+  steps.push({ id: "summary", status: "done", message: `agents check result recorded in ${readmePath} (Status, Changelog); canon check ${s.id} \u2013 OK, completeness ${pct2}, ${hub.findings.length} finding(s) (drafts are expected)` });
   confirm.push(`Write the draft pages and set status: current once confirmed (${s.pages.length} page(s) in ${s.dir}/).`);
   summary.ok = true;
   return summary;

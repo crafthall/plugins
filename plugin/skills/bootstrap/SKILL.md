@@ -2,7 +2,7 @@
 name: bootstrap
 description: Draft a product hub from an existing repository, every claim sourced or marked as a hypothesis – use only when the user asks to bootstrap or draft a hub, never on your own.
 ---
-<!-- Generated from Crafthall Canon 0.5.0 plugin/skills/bootstrap/SKILL.md by the Crafthall HQ build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Canon 0.6.0 plugin/skills/bootstrap/SKILL.md by the Crafthall build: edit the source, not this copy. -->
 
 # Bootstrap a product hub from a repository
 
@@ -92,5 +92,5 @@ Skip the `ai-development-workflow/` pages unless the repository has agent or con
 - Reread every sentence with a qualifier (how, how often, how much, which): does the cited file say that part too? If not, add the file that does, or split the sentence.
 - Every relative link points to a hub page that exists. No `## ` heading appears as a main section in two pages (except `Changelog`, `Sources`, `History`) – one topic, one page.
 - Reread each page sentence by sentence: marker present, path seen, no invented number.
-- If you can run commands, run the hub check (`canon check <id>`; from the Claude Code plugin `node "${CLAUDE_PLUGIN_ROOT}/scripts/hub.mjs" --plugin-name crafthall-hq check <id>`; or the repository's wrapper) and fix every structure problem; drafts are expected findings.
+- If you can run commands, run the hub check (`canon check <id>`; from the Claude Code plugin `node "${CLAUDE_PLUGIN_ROOT}/scripts/hub.mjs" --plugin-name crafthall check <id>`; or the repository's wrapper) and fix every structure problem; drafts are expected findings.
 - Reply with the "Confirm these" list (the same as in the README) and the "Not read" list. Nothing else.

@@ -3,7 +3,7 @@ description: Crafthall Optimize – re-print a stored comparison record; --redac
 argument-hint: "<record.json|id> [--redact] [--json]"
 allowed-tools: Bash(node:*), Bash(echo:*), Read
 ---
-<!-- Generated from Crafthall Optimize plugin/commands/report.md by the Crafthall HQ build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Optimize plugin/commands/report.md by the Crafthall build: edit the source, not this copy. -->
 
 ## Crafthall Optimize output
 

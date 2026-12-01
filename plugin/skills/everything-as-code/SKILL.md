@@ -2,7 +2,7 @@
 name: everything-as-code
 description: Keep the Crafthall Canon hub current in the same change – use before handing over any product change, but only when docs/crafthall/canon/ (or docs/product-hub/) exists and upkeep is not paused.
 ---
-<!-- Generated from Crafthall Canon 0.5.0 plugin/skills/everything-as-code/SKILL.md by the Crafthall HQ build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Canon 0.6.0 plugin/skills/everything-as-code/SKILL.md by the Crafthall build: edit the source, not this copy. -->
 
 # Every product change lands in the hub
 
@@ -23,13 +23,14 @@ Input: the change (`git diff` against the base branch, or the files you changed 
 1. **Find the product.** Read `docs/crafthall/canon/<id>/README.md` for the product whose code or topic the change touches. No hub: say so and point to the skill `project-init`; do not create one unasked.
 2. **List the pages the change made untrue** – one line each, `page – what is now wrong`:
    - a new or changed feature → `business-product/features/<slug>.md` (what it does, how it works, limits, how it is verified, history) and its row in `business-product/features/README.md`;
+   - when the hub has `business-product/use-cases.md`: the feature's `use-cases:` front matter and the Features line of each use case it names; a new outcome a user would name gets a new use case (next free id), one that no longer applies becomes `retired`;
    - a price or plan → `business-product/monetization.md`; a channel or campaign → `go-to-market.md` or `marketing.md`; a gate, release or scope → `roadmap.md`; a decision → a decision record in `architecture-engineering/decisions/` and its index;
    - architecture, data flow or a dependency → the `architecture-engineering/` page that describes it;
    - any other page whose sentence the change contradicts (search the hub for the names the change touched).
 3. **Update them.** Change only what the change settles; a new page or section stays `status: draft` until a person confirms it. Never invent a business fact (price, audience, revenue) – write it as an open question for the person instead.
 4. **Changelog.** Add one line at the top of the hub README "Changelog": `- YYYY-MM-DD – what changed – <issue or PR>`.
 5. **No product impact** (a refactor, tooling, tests only): write `no product doc change: <reason>` in the commit message or the pull request body instead of steps 2–4.
-6. **Check.** Run the hub check (plugin: `node "${CLAUDE_PLUGIN_ROOT}/scripts/hub.mjs" --plugin-name crafthall-hq check <id>`; with the package: `canon check <id>`) and fix every problem it reports. Then show the list from step 2 with what you changed.
+6. **Check.** Run the hub check (plugin: `node "${CLAUDE_PLUGIN_ROOT}/scripts/hub.mjs" --plugin-name crafthall check <id>`; with the package: `canon check <id>`) and fix every problem it reports. Then show the list from step 2 with what you changed.
 
 ## Rules
 

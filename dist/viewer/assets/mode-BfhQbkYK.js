@@ -1,0 +1,1 @@
+var e=typeof window>`u`?``:window.location.origin,t=`crafthall`;export{t as n,e as t};

@@ -1,17 +1,17 @@
 {
-  "name": "@crafthall/hq",
-  "version": "0.5.0",
+  "name": "crafthall",
+  "version": "0.6.0",
   "type": "module",
-  "description": "Crafthall HQ: checks a Claude Code agent team (.claude/agents, skills, CLAUDE.md) – definition errors and checks across agents such as conflicting directives, one-way handoffs and missing boundaries. Verdict first, every hint cites file and line. All 24 checks run on this machine: nothing is sent, no account.",
+  "description": "Crafthall: checks a Claude Code agent team (.claude/agents, skills, CLAUDE.md) – definition errors and checks across agents such as conflicting directives, one-way handoffs and missing boundaries. Verdict first, every hint cites file and line. All 24 checks run on this machine: nothing is sent, no account.",
   "license": "MIT",
   "engines": {
     "node": ">=20"
   },
   "bin": {
-    "crafthall-hq": "dist/crafthall-hq.mjs"
+    "crafthall": "dist/crafthall.mjs"
   },
   "files": [
-    "dist/crafthall-hq.mjs",
+    "dist/crafthall.mjs",
     "dist/viewer",
     "README.md",
     "CHANGELOG.md",
