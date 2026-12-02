@@ -1,8 +1,8 @@
 {
   "name": "crafthall",
   "displayName": "Crafthall",
-  "version": "0.6.0",
-  "description": "Checks the hygiene and structure of the Claude Code agents in this workspace (agents, skills, CLAUDE.md, settings, hooks, MCP servers, commands): hints with file and line, not a judgement of how good the agents are. All 24 checks run offline on this machine: nothing is sent, no account. Run /crafthall:open to open the local dashboard with the Agents Map; add --report for the text report in the chat. Includes Crafthall Optimize (/crafthall:optimize-usage, -compare) and Crafthall Canon (/crafthall:canon-check and its skills); no other plugin to install.",
+  "version": "0.7.0",
+  "description": "Is your Claude Code agent setup OK, and what should you fix first? /crafthall:open checks your agents, skills, CLAUDE.md, settings, hooks and .mcp.json, then shows a verdict and each hint with file, line and fix. All 23 checks run on this machine: nothing is sent, no account. Includes Crafthall Optimize and Canon.",
   "author": {
     "name": "Lukasz Pawelczak"
   },
@@ -11,8 +11,10 @@
     "agents",
     "subagents",
     "claude-md",
+    "skills",
+    "hooks",
     "lint",
-    "team"
+    "setup-check"
   ],
   "icon": "./assets/icon.png",
   "homepage": "https://crafthall.dev",

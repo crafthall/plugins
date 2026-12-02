@@ -16,4 +16,4 @@ repository and the current commit id, and checks them on your machine.
   a GitHub issue, what you write is public and processed by GitHub; we use it only to answer you.
 - **Contact:** https://github.com/crafthall/plugins/issues; security reports privately via the repository's Security tab.
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-02.

@@ -1,23 +1,47 @@
 # Crafthall
 
-**Check your Claude Code agents in one command: a verdict first, then each hint with its file, line and fix. All checks run on your machine. Crafthall sends nothing and you need no account.**
-
-Website: **[crafthall.dev](https://crafthall.dev)** – every check below has its own page there, with a real example, the plugin's output on it and the fix.
-
-**Crafthall Optimize and Crafthall Canon are included.** One install gives you Optimize's token-use and before/after
-commands (`/crafthall:optimize-usage`, `-import-usage`, `-report`, `-fixture-add`, `-compare`) and Canon's product
-docs check and skills (`/crafthall:canon-check`; skills `project-init`, `bootstrap`, `everything-as-code`,
-`hub-check`). If you installed `crafthall-optimize` or `crafthall-canon` on their own before, you can uninstall them.
+**Is your Claude Code agent setup OK? Find out in one command.**
+Crafthall checks your `.claude/agents`, skills and `CLAUDE.md` and shows what to fix first – each hint with its file,
+line and fix. It runs on your machine and sends nothing.
 
 ![Crafthall's health dashboard for five demo agents: the verdict "2 things to improve", a health score of 78 out of 100, and the top findings with file, line and fix](assets/dashboard.png)
+
+<!-- hq-install:begin (generated from scripts/install-text.mjs – edit there) -->
+One command (Claude Code 2.1.292 or newer – check with `claude --version`):
+
+```bash
+claude plugin install crafthall --marketplace crafthall/plugins
+```
+
+Then open Claude Code in the workspace that holds your agents (`claude`) and run `/crafthall:open`: 3 steps in all.
+Already in a session (Claude Code 2.1.275 or newer): `/plugin install crafthall --marketplace crafthall/plugins`, then `/reload-plugins`.
+After install, the first new Claude Code session shows one line, once: "Crafthall is installed. Run /crafthall:open to open the dashboard of the agents in this workspace – offline, nothing is sent." (a session that was already open does not; Claude Code has no install screen).
+
+Older Claude Code – two commands instead of the first one (4 steps):
+
+```bash
+claude plugin marketplace add crafthall/plugins
+claude plugin install crafthall@crafthall
+```
+<!-- hq-install:end -->
+
+- **One command, nothing leaves your machine.** No account and no telemetry; the check makes no network request.
+- **Same files, same verdict.** Deterministic text rules, not a language model: the same files with the same Crafthall
+  version always give the same result.
+- **See what your fix changed.** Save a check, fix, compare ([Before and after](#first-run)):
+  `9 issues before → 5 now (fixed 4, new 0, still there 5, moved 0)`.
+
+Website: **[crafthall.dev](https://crafthall.dev)** – every check below has its own page there, with a real example, the
+plugin's output on it and the fix. Crafthall Optimize and Crafthall Canon are included in the same install
+([details](#optimize-and-canon-included)).
 
 ## What it checks
 
 Crafthall reads the files that define your agents: `.claude/agents/**/*.md` (subfolders too), `.claude/skills/*/SKILL.md`, `CLAUDE.md`
 and shared docs, plus the rest of the Claude Code setup: `.claude/settings.json` (with its hooks; `.claude/settings.local.json`
 only when the repository tracks it), `.mcp.json` and `.claude/commands/`. Secret values in those files (`env`,
-`headers`, tokens) are replaced before any check reads them, so a hint names the key, never the value. It then runs 21
-checks on your machine. Seven look for definition errors in single files (broken references and broken frontmatter in
+`headers`, tokens) are replaced before any check reads them, so a hint names the key, never the value. It then runs 23
+checks on your machine. Eight look for definition errors in single files (broken references and broken frontmatter in
 command files too):
 
 | Check | What it finds |
@@ -29,7 +53,6 @@ command files too):
 | [Tool mismatch](https://crafthall.dev/checks/tool-mismatch/) | An agent is told to write files but has no Write or Edit tool. |
 | [Broken frontmatter](https://crafthall.dev/checks/invalid-frontmatter/) | The frontmatter block is not closed, or one of its lines is not valid YAML, so Claude Code reads no fields from it. |
 | [Unknown tool](https://crafthall.dev/checks/unknown-tool/) | A `tools:` entry is not a Claude Code tool or an MCP tool. A near miss, such as `Edti`, is flagged as a typo. |
-| [Group focus out of date](https://crafthall.dev/checks/stale-team-focus/) | A group focus line in `CLAUDE.md` names a group that is gone, or other agents than the group has now, so an agent misses it. |
 | [Skill name that does not resolve](https://crafthall.dev/checks/unresolved-skill/) | An agent or shared file tells Claude to run a skill by a name no project skill, command or built-in answers to. Plugin and personal skills are never reported as broken. |
 
 Six check the rest of the setup against the Claude Code docs:
@@ -43,7 +66,7 @@ Six check the rest of the setup against the Claude Code docs:
 | [Unknown tool in a hook matcher or permission rule](https://crafthall.dev/checks/hook-unknown-tool/) | A matcher or a `permissions` rule names a misspelt tool (`Edit\|Wirte`, `Bsh(rm *)`), so it never applies. |
 | [MCP server cannot start](https://crafthall.dev/checks/mcp-server-invalid/) | A server in `.mcp.json` has no `command` or `url`, an unknown `type`, a `url` without `type`, or runs a missing repo script. |
 
-Eight read all agents at once. They work from the wording of the files, so treat each hint as a lead to check:
+Nine read all agents at once. They work from the wording of the files, so treat each hint as a lead to check:
 
 | Check | What it finds |
 |---|---|
@@ -78,6 +101,13 @@ The checks are deterministic text rules, not a language model, so the same files
 give the same result. They are hints, not proof: a rule sees only what its pattern describes, and a clean result does
 not mean your agents have no problems. You decide what to change; see [No guarantee](#no-guarantee).
 
+## Optimize and Canon included
+
+One install gives you Optimize's token-use and before/after
+commands (`/crafthall:optimize-usage`, `-import-usage`, `-report`, `-fixture-add`, `-compare`) and Canon's product
+docs check and skills (`/crafthall:canon-check`; skills `project-init`, `bootstrap`, `everything-as-code`,
+`hub-check`). If you installed `crafthall-optimize` or `crafthall-canon` on their own before, you can uninstall them.
+
 ## Install
 
 You need [Claude Code](https://code.claude.com) and Node.js 20 or newer. Installing downloads Crafthall from GitHub, both the
@@ -87,26 +117,7 @@ Something does not start? Run `/crafthall:doctor` in Claude Code (or `npx github
 
 ### Claude Code plugin
 
-<!-- hq-install:begin (generated from scripts/install-text.mjs – edit there) -->
-One command (Claude Code 2.1.292 or newer – check with `claude --version`):
-
-```bash
-claude plugin install crafthall --marketplace crafthall/plugins
-```
-
-Then open Claude Code in the workspace that holds your agents (`claude`) and run `/crafthall:open`: 3 steps in all.
-Already in a session (Claude Code 2.1.275 or newer): `/plugin install crafthall --marketplace crafthall/plugins`, then `/reload-plugins`.
-After install, the first new Claude Code session shows one line, once: "Crafthall is installed. Run /crafthall:open to open the dashboard of the agents in this workspace – offline, nothing is sent." (a session that was already open does not; Claude Code has no install screen).
-
-Older Claude Code – two commands instead of the first one (4 steps):
-
-```bash
-claude plugin marketplace add crafthall/plugins
-claude plugin install crafthall@crafthall
-```
-<!-- hq-install:end -->
-
-`claude plugin list` should now show the plugin.
+The one command is at the [top of this page](#crafthall). `claude plugin list` should then show the plugin.
 
 ### Without Claude Code (npx from GitHub)
 
@@ -219,7 +230,7 @@ web or in other apps: it reads your local repository and runs `node`.
 
 | | Where it runs | What leaves your machine |
 |---|---|---|
-| All 24 checks, the gap check and the bench (CLI, plugin, MCP tool, local page) | on your machine | nothing |
+| All 23 checks, the gap check and the bench (CLI, plugin, MCP tool, local page) | on your machine | nothing |
 | The dashboard (local page) | a server on `127.0.0.1`, on your machine | nothing; the page talks only to that local server |
 | Before and after (`--save-check`, `compare`) | on your machine | nothing; the file goes where you save it |
 | README badge (`--badge`, Get badge on the dashboard): an SVG of the verdict and score for your README | on your machine | nothing; the file goes into your repository (`.github/crafthall.svg` or the file you name) |

@@ -2,7 +2,7 @@
 name: hub-check
 description: Check a Crafthall Canon hub for consistency (the canon check, then a read of the pages against each other and the code) – use when someone asks to check a hub or whether its docs are current.
 ---
-<!-- Generated from Crafthall Canon 0.6.0 plugin/skills/hub-check/SKILL.md by the Crafthall build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Canon 0.7.0 plugin/skills/hub-check/SKILL.md by the Crafthall build: edit the source, not this copy. -->
 
 # Canon check (consistency)
 

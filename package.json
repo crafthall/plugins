@@ -1,8 +1,8 @@
 {
   "name": "crafthall",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
-  "description": "Crafthall: checks a Claude Code agent team (.claude/agents, skills, CLAUDE.md) – definition errors and checks across agents such as conflicting directives, one-way handoffs and missing boundaries. Verdict first, every hint cites file and line. All 24 checks run on this machine: nothing is sent, no account.",
+  "description": "Crafthall: checks a Claude Code agent team (.claude/agents, skills, CLAUDE.md) – definition errors and checks across agents such as conflicting directives, one-way handoffs and missing boundaries. Verdict first, every hint cites file and line. All 23 checks run on this machine: nothing is sent, no account.",
   "license": "MIT",
   "engines": {
     "node": ">=20"
@@ -22,5 +22,6 @@
     "type": "git",
     "url": "git+https://github.com/crafthall/plugins.git"
   },
-  "homepage": "https://crafthall.dev"
+  "homepage": "https://crafthall.dev",
+  "mcpName": "io.github.crafthall/crafthall"
 }

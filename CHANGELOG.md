@@ -2,6 +2,15 @@
 
 Every release of the Crafthall plugin and command-line client, newest first.
 
+## 0.7.0 – 2026-12-02
+
+- Crafthall 0.7.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.7.0, released together.
+- Saved groups are now the only way agents are grouped. Crafthall no longer reads the `domain:` field of agent files (it is ignored, no warning); group agents in the Map and they are saved in `docs/crafthall/agents/groups.json`. Agents in no group are listed as Ungrouped. The rule "Group focus out of date" is gone, so 23 checks run by default.
+- Your own agent icons: the agent profile's icon picker uploads, replaces and removes an image in `.claude/portraits/` (preview first, then confirm).
+- Quieter pages: explanations moved into tooltips, no file paths in the overview, the score card no longer shows the raw sum, and the Map shows the agent count in brackets next to the group name.
+- New README: what Crafthall checks and the one install command are on the first screen.
+- The npm package carries its MCP Registry name (`mcpName`).
+
 ## 0.6.0 – 2026-12-01
 
 - Crafthall 0.6.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.6.0, released together.

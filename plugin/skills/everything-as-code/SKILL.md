@@ -2,7 +2,7 @@
 name: everything-as-code
 description: Keep the Crafthall Canon hub current in the same change – use before handing over any product change, but only when docs/crafthall/canon/ (or docs/product-hub/) exists and upkeep is not paused.
 ---
-<!-- Generated from Crafthall Canon 0.6.0 plugin/skills/everything-as-code/SKILL.md by the Crafthall build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Canon 0.7.0 plugin/skills/everything-as-code/SKILL.md by the Crafthall build: edit the source, not this copy. -->
 
 # Every product change lands in the hub
 

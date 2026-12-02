@@ -60,7 +60,7 @@ function findPortraits(dir, agentIds) {
     const file = portraitFile(dir, name);
     if (!file) continue;
     seen.add(m[1]);
-    out2.push({ id: m[1], name, file, type: PORTRAIT_TYPES[m[2]] });
+    out2.push({ id: m[1], name, file, type: PORTRAIT_TYPES[m[2]], mtimeMs: Math.trunc(statSync(file).mtimeMs) });
   }
   return out2;
 }
@@ -83,7 +83,7 @@ function portraitEntries(label, found, dir) {
   if (!LABEL.test(label)) return { portraits, files };
   for (const p of found) {
     const path = `reports/portraits/${label}/${p.name}`;
-    portraits[p.id] = path;
+    portraits[p.id] = p.mtimeMs === void 0 ? path : `${path}?v=${p.mtimeMs.toString(36)}`;
     files.set(path, { dir, name: p.name, type: p.type ?? PORTRAIT_TYPES[p.name.slice(p.name.lastIndexOf(".") + 1)] });
   }
   return { portraits, files };
@@ -384,12 +384,12 @@ function parseTools(raw) {
   const out2 = [];
   let depth = 0;
   let cur = "";
-  const sep10 = (ch, commas2) => commas2 ? ch === "," : /\s/.test(ch);
+  const sep11 = (ch, commas2) => commas2 ? ch === "," : /\s/.test(ch);
   const commas = /,/.test(inner.replace(/\([^)]*\)/g, ""));
   for (const ch of inner) {
     if (ch === "(") depth++;
     else if (ch === ")") depth = Math.max(0, depth - 1);
-    if (depth === 0 && sep10(ch, commas)) {
+    if (depth === 0 && sep11(ch, commas)) {
       out2.push(cur);
       cur = "";
     } else cur += ch;
@@ -420,8 +420,6 @@ function parseAgent(file) {
     role: firstSentence(description),
     tools: parseTools(data.tools),
     model: data.model || "",
-    domain: data.domain || "",
-    team: "",
     file: file.path,
     isLead: !!lead,
     ...lead ? { leadEvidence: lead } : {},
@@ -485,24 +483,10 @@ function isFolderDoc(file) {
 function isAgentFile(file) {
   return /(^|\/)\.claude\/agents\/(?:[^/]+\/)*[^/]+\.md$/.test(file.path) && !isFolderDoc(file);
 }
-function buildTeam(snapshot) {
+function buildAgentsModel(snapshot) {
   const agentFiles = snapshot.files.filter(isAgentFile).sort((a, b) => a.path.localeCompare(b.path));
   const agents = agentFiles.map(parseAgent);
   const byId = new Map(agents.map((a) => [a.id, a]));
-  const labels = snapshot.teamLabels || {};
-  const teamMap = /* @__PURE__ */ new Map();
-  for (const a of agents) {
-    const key = a.domain || "";
-    a.team = key || "default";
-    if (!teamMap.has(key)) teamMap.set(key, { id: a.team, label: labels[key] || (key ? key[0].toUpperCase() + key.slice(1) : "Ungrouped"), agentIds: [], leadId: null });
-    teamMap.get(key).agentIds.push(a.id);
-  }
-  const teams = [...teamMap.entries()].sort(([a], [b]) => a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)).map(([, t]) => t);
-  for (const t of teams) {
-    const lead = t.agentIds.map((id) => byId.get(id)).find((a) => a.isLead);
-    t.leadId = lead ? lead.id : null;
-    t.agentIds.sort((x, y) => x === t.leadId ? -1 : y === t.leadId ? 1 : x.localeCompare(y));
-  }
   const matchers = mentionMatchers(agents);
   const candidates = mentionCandidates(matchers);
   for (const f of agentFiles) {
@@ -526,10 +510,10 @@ ${i + 1}`);
     const t = byId.get(h.to);
     if (!t.mentionedBy.includes(a.id)) t.mentionedBy.push(a.id);
   }
-  return { agents, teams, agentFiles, byId, matchers };
+  return { agents, agentFiles, byId, matchers };
 }
-function teamSummary(m) {
-  return { agents: m.agents.length, teams: m.teams.length, handoffs: m.agents.reduce((n, a) => n + new Set(a.handoffs.map((h) => h.to)).size, 0) };
+function agentsSummary(m) {
+  return { agents: m.agents.length, handoffs: m.agents.reduce((n, a) => n + new Set(a.handoffs.map((h) => h.to)).size, 0) };
 }
 function matchInclude(path, include = DEFAULT_INCLUDE) {
   return include.some((g) => globRe(g).test(path));
@@ -566,7 +550,7 @@ var init_src = __esm({
       "AGENTS.md",
       // Project rules Claude Code loads like CLAUDE.md; they name agents ("Write the tests through the `x` agent", #1344).
       ".claude/rules/**/*.md",
-      // A team's own reference docs for its tooling ("Dispatch when writing UI copy", #1636 woocommerce-paypal-payments).
+      // The workspace's own reference docs for its tooling ("Dispatch when writing UI copy", #1636 woocommerce-paypal-payments).
       ".claude/docs/**/*.md",
       "TEAM.md",
       "docs/team.md",
@@ -581,7 +565,7 @@ var init_src = __esm({
       ".mcp.json",
       ".claude/commands/*.md",
       ".claude/commands/*/*.md",
-      // Hook scripts (./setup-files HOOK_SCRIPT_EXTENSIONS): read only as places that name agents, never as team docs (#1344).
+      // Hook scripts (./setup-files HOOK_SCRIPT_EXTENSIONS): read only as places that name agents, never as docs about the agents (#1344).
       ".claude/hooks/**/*.sh",
       ".claude/hooks/**/*.py",
       ".claude/hooks/**/*.js",
@@ -675,7 +659,7 @@ var init_paths = __esm({
 
 // ../../libs/crafthall-client/src/collect.ts
 import { execFileSync } from "node:child_process";
-import { existsSync as existsSync2, readdirSync as readdirSync2, readFileSync as readFileSync2, statSync as statSync2 } from "node:fs";
+import { existsSync as existsSync2, readdirSync as readdirSync2, readFileSync as readFileSync3, statSync as statSync2 } from "node:fs";
 import { join as join2, relative as relative3, sep as sep3 } from "node:path";
 function gitIn(cwd, ...a) {
   try {
@@ -743,7 +727,7 @@ function otherFormatsIn(paths) {
     paths.includes(".cursorrules") && ".cursorrules"
   ].filter((f) => Boolean(f));
 }
-function collectRepo(repo, { include = DEFAULT_INCLUDE, teamLabels = {}, warn = (m) => console.warn(m) } = {}) {
+function collectRepo(repo, { include = DEFAULT_INCLUDE, warn = (m) => console.warn(m) } = {}) {
   const ignored = (gitIn(repo, "-c", "core.quotepath=off", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory") || "").split("\n").filter(Boolean).map((p) => p.replace(/\/$/, "")).slice(0, 5e3);
   const tracked = listPaths(repo);
   const allPaths = [...tracked, ...ignored];
@@ -759,7 +743,7 @@ function collectRepo(repo, { include = DEFAULT_INCLUDE, teamLabels = {}, warn = 
       warn(`crafthall: skipped ${p} (over ${MAX_FILE_BYTES / 1024} KB, the engine limit)`);
     }
     return !big;
-  }).map((p) => ({ path: p, text: redactSetupText(p, readFileSync2(join2(repo, p), "utf8")) }));
+  }).map((p) => ({ path: p, text: redactSetupText(p, readFileSync3(join2(repo, p), "utf8")) }));
   const commandsSkipped = [];
   if (files.length > MAX_FILES) {
     const commands = files.filter((f) => setupKind(f.path) === "command");
@@ -774,7 +758,7 @@ function collectRepo(repo, { include = DEFAULT_INCLUDE, teamLabels = {}, warn = 
   if (files.length > MAX_FILES) warn(`crafthall: ${files.length} files collected; the engine accepts at most ${MAX_FILES}, so checks will fail`);
   const repoPaths = [...paths, ...ignoredMentions(repo, files, new Set(paths))];
   const sent = /* @__PURE__ */ new Set([...mentionedPaths(files, repoPaths), ...suffixCandidates(files, repoPaths)]);
-  return { snapshot: { files, allPaths: repoPaths.filter((p) => sent.has(p)), teamLabels }, paths: repoPaths, skipped, commandsSkipped, otherFormats: otherFormatsIn(paths) };
+  return { snapshot: { files, allPaths: repoPaths.filter((p) => sent.has(p)) }, paths: repoPaths, skipped, commandsSkipped, otherFormats: otherFormatsIn(paths) };
 }
 var MAX_FILE_BYTES, MAX_FILES, NAMED_PATH_RE, SUFFIX_CANDIDATES;
 var init_collect = __esm({
@@ -800,7 +784,6 @@ function checkIdentityValue(key, value) {
 function checkValue(key, value) {
   if (value === null || value === "") return;
   if (value !== value.trim()) throw new IdentityPatchError("bad-value", `${key} must not start or end with a space`);
-  if (key === "domain" && !DOMAIN_RE.test(value)) throw new IdentityPatchError("bad-value", 'domain must be lower-case letters, digits and "-" (at most 40)');
   if (key === "persona" && !LABEL_RE.test(value)) throw new IdentityPatchError("bad-value", "persona must be one line of at most 60 characters, without quotes, backslashes or backticks");
 }
 function splitLines(s) {
@@ -941,7 +924,7 @@ function unifiedDiff(path, before, after) {
   for (let i2 = a.length - suf; i2 < aEnd; i2++) out2.push(` ${a[i2]}`);
   return out2.join("\n") + "\n";
 }
-var WRITABLE_FRONTMATTER_KEYS, WRITE_CLAIM, IdentityPatchError, DOMAIN_RE, LABEL_RE, joinLines, RESERVED, NAME_LINE_RE;
+var WRITABLE_FRONTMATTER_KEYS, WRITE_CLAIM, IdentityPatchError, LABEL_RE, joinLines, RESERVED, NAME_LINE_RE;
 var init_identity_patch = __esm({
   "../../libs/crafthall-agent-team/src/identity-patch.ts"() {
     "use strict";
@@ -956,7 +939,6 @@ var init_identity_patch = __esm({
         this.name = "IdentityPatchError";
       }
     };
-    DOMAIN_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
     LABEL_RE = /^[^\p{Cc}\\"`]{1,60}$/u;
     joinLines = (ls) => ls.map((l) => l.text + l.eol).join("");
     RESERVED = /^(true|false|yes|no|on|off|null|~|y|n)$/i;
@@ -966,17 +948,8 @@ var init_identity_patch = __esm({
 
 // ../../libs/crafthall-client/src/identity-write.ts
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync as existsSync3, lstatSync as lstatSync2, readFileSync as readFileSync3, realpathSync as realpathSync2, renameSync, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname2, isAbsolute as isAbsolute3, join as join3, normalize, resolve as resolve3, sep as sep4 } from "node:path";
-function repoTeamLabels(repo) {
-  try {
-    const t = JSON.parse(readFileSync3(join3(repo, CONFIG_FILE), "utf8"))?.teamLabels;
-    if (!t || typeof t !== "object" || Array.isArray(t)) return {};
-    return Object.fromEntries(Object.entries(t).filter((e) => typeof e[1] === "string"));
-  } catch {
-    return {};
-  }
-}
+import { existsSync as existsSync3, lstatSync as lstatSync2, readFileSync as readFileSync4, realpathSync as realpathSync2, renameSync, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname2, isAbsolute as isAbsolute3, join as join4, normalize, resolve as resolve3, sep as sep4 } from "node:path";
 function safeTarget(repo, rel) {
   if (typeof rel !== "string" || !rel || isAbsolute3(rel) || rel.includes("\0")) throw new WriteRefused("outside-repo", `not a path inside the repo: ${rel}`);
   const root = realpathSync2(resolve3(repo));
@@ -994,7 +967,7 @@ function safeTarget(repo, rel) {
     if (st.isSymbolicLink()) throw new WriteRefused("outside-repo", `${rel} is a symlink; Crafthall writes only regular files`);
     if (!st.isFile()) throw new WriteRefused("outside-repo", `${rel} is not a regular file`);
   }
-  return join3(parent, target.slice(target.lastIndexOf(sep4) + 1));
+  return join4(parent, target.slice(target.lastIndexOf(sep4) + 1));
 }
 function lstatExists(p) {
   try {
@@ -1030,9 +1003,9 @@ function planIdentity(repo, req) {
   const root = realpathSync2(resolve3(repo));
   const byFile = /* @__PURE__ */ new Map();
   if (agents.length) {
-    const team = buildTeam(collectRepo(root, { warn: () => void 0, teamLabels: repoTeamLabels(root) }).snapshot);
+    const model = buildAgentsModel(collectRepo(root, { warn: () => void 0 }).snapshot);
     for (const a of agents) {
-      const agent = team.agents.find((x) => x.id === a.id);
+      const agent = model.agents.find((x) => x.id === a.id);
       if (!agent) throw new WriteRefused("unknown-agent", `no agent "${a.id}" in this repo`);
       const prev = byFile.get(agent.file) ?? {};
       byFile.set(agent.file, { ...prev, ...a.persona !== void 0 ? { persona: a.persona } : {}, ...a.nameLine ? { nameLine: true } : {} });
@@ -1042,7 +1015,7 @@ function planIdentity(repo, req) {
   const warnings = [];
   const add = (rel, kind, patch) => {
     const file = safeTarget(root, rel);
-    const before = existsSync3(file) ? readFileSync3(file, "utf8") : "";
+    const before = existsSync3(file) ? readFileSync4(file, "utf8") : "";
     let after;
     try {
       after = patch(before);
@@ -1081,7 +1054,7 @@ function applyIdentity(repo, req) {
   }
   return { written: paths };
 }
-var CONFIG_FILE, COMMIT_FIRST, WriteRefused, sha256, sessionToken, AGENT_KEYS;
+var COMMIT_FIRST, WriteRefused, sha256, sessionToken, AGENT_KEYS;
 var init_identity_write = __esm({
   "../../libs/crafthall-client/src/identity-write.ts"() {
     "use strict";
@@ -1089,7 +1062,6 @@ var init_identity_write = __esm({
     init_identity_patch();
     init_collect();
     init_portraits();
-    CONFIG_FILE = "crafthall.config.json";
     COMMIT_FIRST = "Commit first; Crafthall does not back up your files.";
     WriteRefused = class extends Error {
       code;
@@ -1505,7 +1477,7 @@ function findPrivacyLeaks(value, context = {}) {
 function toRepoRelativePath(path, repoRoot) {
   const norm2 = (p) => p.replace(/\\/g, "/").split("/").filter((s) => s !== "" && s !== ".");
   const isAbs = (p) => /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(p);
-  const resolve13 = (segments) => {
+  const resolve14 = (segments) => {
     const out2 = [];
     for (const s of segments) {
       if (s === "..") {
@@ -1516,8 +1488,8 @@ function toRepoRelativePath(path, repoRoot) {
     return out2;
   };
   if (!isAbs(repoRoot)) throw new Error("repoRoot must be an absolute path");
-  const root = resolve13(norm2(repoRoot));
-  const full = resolve13(isAbs(path) ? norm2(path) : [...norm2(repoRoot), ...norm2(path)]);
+  const root = resolve14(norm2(repoRoot));
+  const full = resolve14(isAbs(path) ? norm2(path) : [...norm2(repoRoot), ...norm2(path)]);
   if (!root || !full || full.length <= root.length) return null;
   const caseFold = /^[A-Za-z]:/.test(repoRoot) ? (s) => s.toLowerCase() : (s) => s;
   for (let i = 0; i < root.length; i++) if (caseFold(root[i]) !== caseFold(full[i])) return null;
@@ -2945,12 +2917,12 @@ function buildHypotheses(input) {
   const native = hypotheses.filter((h) => h.nativeRow).length;
   const fromChecks = hypotheses.length - native;
   const notMeasurable = hypotheses.filter((h) => h.label === HYPOTHESIS_LABELS.notMeasurable).length;
-  const summary = hypotheses.length ? `${hypotheses.length} hypothes${hypotheses.length === 1 ? "is" : "es"} to test with compare (${HYPOTHESIS_LABELS.notMeasured}): ${native} from native /usage rows, ${fromChecks} from non-native checks; ${notMeasurable} ${HYPOTHESIS_LABELS.notMeasurable}` : `No hypotheses (${HYPOTHESIS_LABELS.notMeasured}): no /usage rows pasted and the non-native checks found nothing`;
+  const summary2 = hypotheses.length ? `${hypotheses.length} hypothes${hypotheses.length === 1 ? "is" : "es"} to test with compare (${HYPOTHESIS_LABELS.notMeasured}): ${native} from native /usage rows, ${fromChecks} from non-native checks; ${notMeasurable} ${HYPOTHESIS_LABELS.notMeasurable}` : `No hypotheses (${HYPOTHESIS_LABELS.notMeasured}): no /usage rows pasted and the non-native checks found nothing`;
   const requests = sessions ? sessions.reduce((a, s) => a + s.requests.length, 0) : 0;
   return {
     kind: "crafthall-optimize/hypotheses",
     format: 1,
-    summary,
+    summary: summary2,
     hypotheses,
     checks,
     inputs: {
@@ -3201,11 +3173,11 @@ function buildTokenUsage(input) {
   }));
   const topSessions = [...bySession.entries()].sort((a, b) => b[1].tokens - a[1].tokens || a[0].localeCompare(b[0])).slice(0, TOP_SESSIONS).map(([id, v]) => ({ id, requests: v.requests, tokens: v.tokens, share: total > 0 ? v.tokens / total : 0, subagentTokens: v.subagentTokens }));
   const sessionCount = bySession.size;
-  const summary = requests ? `${group(total)} tokens in the last ${days} day${days === 1 ? "" : "s"}: ${sessionCount} session${sessionCount === 1 ? "" : "s"}, ${group(requests)} request${requests === 1 ? "" : "s"} (counted from your session records; the shares behind the checks and the fixes are ${ESTIMATED_NOT_MEASURED})` : `No requests in the last ${days} day${days === 1 ? "" : "s"} in the session records read (${outside} older, ${undated} undated); try a larger --days`;
+  const summary2 = requests ? `${group(total)} tokens in the last ${days} day${days === 1 ? "" : "s"}: ${sessionCount} session${sessionCount === 1 ? "" : "s"}, ${group(requests)} request${requests === 1 ? "" : "s"} (counted from your session records; the shares behind the checks and the fixes are ${ESTIMATED_NOT_MEASURED})` : `No requests in the last ${days} day${days === 1 ? "" : "s"} in the session records read (${outside} older, ${undated} undated); try a larger --days`;
   return {
     kind: TOKEN_USAGE_KIND,
     format: TOKEN_USAGE_FORMAT,
-    summary,
+    summary: summary2,
     label: ESTIMATED_NOT_MEASURED,
     window: { days, from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() },
     totals,
@@ -3702,7 +3674,7 @@ __export(optimize_exports, {
   usageRequest: () => usageRequest
 });
 import { spawnSync } from "node:child_process";
-import { existsSync as existsSync6, lstatSync as lstatSync4, readFileSync as readFileSync6, readdirSync as readdirSync3, statSync as statSync5 } from "node:fs";
+import { existsSync as existsSync6, lstatSync as lstatSync4, readFileSync as readFileSync7, readdirSync as readdirSync3, statSync as statSync5 } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { resolve as resolve6, sep as sep6 } from "node:path";
 function optimizeRecords(root, { fs = readOnlyStoreFs } = {}) {
@@ -3719,7 +3691,7 @@ function repoContextCost(repo, paths) {
     if (abs !== root && !abs.startsWith(root + sep6)) return null;
     try {
       if (!existsSync6(abs) || !statSync5(abs).isFile() || statSync5(abs).size > MAX_CONTEXT_FILE_BYTES) return null;
-      return readFileSync6(abs, "utf8");
+      return readFileSync7(abs, "utf8");
     } catch {
       return null;
     }
@@ -3794,7 +3766,7 @@ var init_optimize = __esm({
         try {
           const st = lstatSync4(p);
           if (!st.isFile() || st.size > MAX_RECORD_BYTES) return void 0;
-          return readFileSync6(p, "utf8");
+          return readFileSync7(p, "utf8");
         } catch {
           return void 0;
         }
@@ -5240,15 +5212,15 @@ var init_init_node = __esm({
 });
 
 // ../../node_modules/@crafthall/canon/dist/node.js
-import { existsSync as existsSync11, mkdirSync as mkdirSync4, readdirSync as readdirSync4, readFileSync as readFileSync10, rmdirSync, statSync as statSync9, writeFileSync as writeFileSync7 } from "node:fs";
-import { dirname as dirname5, join as join11 } from "node:path";
+import { existsSync as existsSync12, mkdirSync as mkdirSync5, readdirSync as readdirSync5, readFileSync as readFileSync12, rmdirSync, statSync as statSync9, writeFileSync as writeFileSync8 } from "node:fs";
+import { dirname as dirname6, join as join12 } from "node:path";
 import { fileURLToPath } from "node:url";
 function nodeSource(root) {
-  const abs = (p) => join11(root, ...p.split("/").filter(Boolean));
-  const isDir2 = (p) => existsSync11(abs(p)) && statSync9(abs(p)).isDirectory();
+  const abs = (p) => join12(root, ...p.split("/").filter(Boolean));
+  const isDir2 = (p) => existsSync12(abs(p)) && statSync9(abs(p)).isDirectory();
   return {
-    read: (p) => existsSync11(abs(p)) && statSync9(abs(p)).isFile() ? readFileSync10(abs(p), "utf8") : null,
-    list: (p) => isDir2(p) ? readdirSync4(abs(p)) : [],
+    read: (p) => existsSync12(abs(p)) && statSync9(abs(p)).isFile() ? readFileSync12(abs(p), "utf8") : null,
+    list: (p) => isDir2(p) ? readdirSync5(abs(p)) : [],
     isDir: isDir2
   };
 }
@@ -5256,7 +5228,7 @@ var BUNDLED_TEMPLATE_DIR;
 var init_node = __esm({
   "../../node_modules/@crafthall/canon/dist/node.js"() {
     init_init_node();
-    BUNDLED_TEMPLATE_DIR = join11(dirname5(fileURLToPath(import.meta.url)), "..", "template");
+    BUNDLED_TEMPLATE_DIR = join12(dirname6(fileURLToPath(import.meta.url)), "..", "template");
   }
 });
 
@@ -5268,11 +5240,11 @@ __export(product_hub_exports, {
   productHubCheck: () => productHubCheck
 });
 import { statSync as statSync10 } from "node:fs";
-import { join as join12 } from "node:path";
+import { join as join13 } from "node:path";
 function canonOn(root) {
   return [HUB_DIR, LEGACY_HUB_DIR].some((d) => {
     try {
-      return statSync10(join12(root, d)).isDirectory();
+      return statSync10(join13(root, d)).isDirectory();
     } catch {
       return false;
     }
@@ -5330,11 +5302,11 @@ __export(canon_upkeep_exports, {
   readUpkeep: () => readUpkeep,
   upkeepOf: () => upkeepOf
 });
-import { randomBytes as randomBytes5 } from "node:crypto";
-import { existsSync as existsSync12, readFileSync as readFileSync11, realpathSync as realpathSync6, renameSync as renameSync6, statSync as statSync11, writeFileSync as writeFileSync8 } from "node:fs";
-import { dirname as dirname6, join as join13, resolve as resolve10, sep as sep8 } from "node:path";
+import { randomBytes as randomBytes6 } from "node:crypto";
+import { existsSync as existsSync13, readFileSync as readFileSync13, realpathSync as realpathSync7, renameSync as renameSync7, statSync as statSync11, writeFileSync as writeFileSync9 } from "node:fs";
+import { dirname as dirname7, join as join14, resolve as resolve11, sep as sep9 } from "node:path";
 function hubReadme(root) {
-  const dir = [HUB_DIR, LEGACY_HUB_DIR].find((d) => isDir(join13(root, d)));
+  const dir = [HUB_DIR, LEGACY_HUB_DIR].find((d) => isDir(join14(root, d)));
   return dir ? `${dir}/README.md` : null;
 }
 function upkeepOf(text2, rel = "the hub README") {
@@ -5347,16 +5319,16 @@ function upkeepOf(text2, rel = "the hub README") {
 }
 function readUpkeep(repo) {
   try {
-    const root = realpathSync6(resolve10(repo));
+    const root = realpathSync7(resolve11(repo));
     const rel = hubReadme(root);
     if (!rel) return null;
     const file = safeTarget(root, rel);
-    return existsSync12(file) ? upkeepOf(readFileSync11(file, "utf8"), rel) : { upkeep: "active" };
+    return existsSync13(file) ? upkeepOf(readFileSync13(file, "utf8"), rel) : { upkeep: "active" };
   } catch (e) {
     return { upkeep: "active", upkeepWarning: `The hub README cannot be read: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
-function readRequest5(req) {
+function readRequest6(req) {
   if (!req || typeof req !== "object" || Array.isArray(req)) throw new WriteRefused("bad-request", "expected { upkeep }");
   for (const k of Object.keys(req)) if (k !== "upkeep" && k !== "hashes") throw new WriteRefused("not-writable-key", `Crafthall can change only the upkeep of the Canon hub, not "${k}"`);
   const body = req;
@@ -5364,13 +5336,13 @@ function readRequest5(req) {
   return body.upkeep;
 }
 function planUpkeep(repo, req) {
-  const upkeep = readRequest5(req);
-  const root = realpathSync6(resolve10(repo));
+  const upkeep = readRequest6(req);
+  const root = realpathSync7(resolve11(repo));
   const rel = hubReadme(root);
   if (!rel) throw new WriteRefused("no-hub", `Canon is off in this repository: there is no ${HUB_DIR}/ folder, so there is no upkeep to change.`);
   const file = safeTarget(root, rel);
-  const exists = existsSync12(file);
-  const before = exists ? readFileSync11(file, "utf8") : "";
+  const exists = existsSync13(file);
+  const before = exists ? readFileSync13(file, "utf8") : "";
   if (!exists && upkeep === "active") throw new WriteRefused("nothing", `nothing to change: ${rel} does not exist, so upkeep is already on`);
   let after;
   try {
@@ -5398,12 +5370,12 @@ function applyUpkeep(repo, req) {
   const plan = planUpkeep(repo, req);
   const c = plan.changes[0];
   if (Object.keys(hashes).join("\n") !== c.path || hashes[c.path] !== c.hash) throw new WriteRefused("stale", `${c.path} changed since the preview \u2013 preview again`);
-  const root = realpathSync6(resolve10(repo));
+  const root = realpathSync7(resolve11(repo));
   const file = safeTarget(root, c.path);
-  const mode = existsSync12(file) ? statSync11(file).mode : 420;
-  const tmp = `${dirname6(file)}${sep8}.README.md.crafthall-${randomBytes5(4).toString("hex")}.tmp`;
-  writeFileSync8(tmp, c.after, { mode, flag: "wx" });
-  renameSync6(tmp, file);
+  const mode = existsSync13(file) ? statSync11(file).mode : 420;
+  const tmp = `${dirname7(file)}${sep9}.README.md.crafthall-${randomBytes6(4).toString("hex")}.tmp`;
+  writeFileSync9(tmp, c.after, { mode, flag: "wx" });
+  renameSync7(tmp, file);
   return { written: [c.path], ...readUpkeep(root) ?? { upkeep: "active" } };
 }
 var isDir;
@@ -5436,8 +5408,8 @@ __export(canon_init_exports, {
   toProductId: () => toProductId
 });
 import { spawnSync as spawnSync3 } from "node:child_process";
-import { existsSync as existsSync13, readFileSync as readFileSync12 } from "node:fs";
-import { basename as basename3, dirname as dirname7, join as join14 } from "node:path";
+import { existsSync as existsSync14, readFileSync as readFileSync14 } from "node:fs";
+import { basename as basename3, dirname as dirname8, join as join15 } from "node:path";
 function toProductId(s) {
   const id = s.replace(/^@[^/]+\//, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/^[0-9-]+/, "");
   return id.slice(0, 60).replace(/-+$/, "");
@@ -5445,7 +5417,7 @@ function toProductId(s) {
 function productIdentity(root) {
   let fromPackage = "";
   try {
-    const pkg = JSON.parse(readFileSync12(join14(root, "package.json"), "utf8"));
+    const pkg = JSON.parse(readFileSync14(join15(root, "package.json"), "utf8"));
     if (typeof pkg.name === "string") fromPackage = pkg.name;
   } catch {
   }
@@ -5467,25 +5439,25 @@ function runInit(o, dryRun) {
   const ms = Date.now() - started;
   const out2 = typeof r.stdout === "string" ? r.stdout : "";
   const err2 = typeof r.stderr === "string" ? r.stderr : "";
-  let summary = null;
+  let summary2 = null;
   try {
-    summary = JSON.parse(out2.slice(out2.indexOf("{")));
+    summary2 = JSON.parse(out2.slice(out2.indexOf("{")));
   } catch {
-    summary = null;
+    summary2 = null;
   }
-  if (!summary || !Array.isArray(summary.steps)) {
+  if (!summary2 || !Array.isArray(summary2.steps)) {
     const why = r.error ? r.error.message : (err2 || out2).trim().split("\n").slice(-3).join(" ") || `exit ${r.status}`;
     throw new CanonInitRefused(500, "init-failed", `canon init did not run: ${why}`);
   }
-  const steps = summary.steps;
+  const steps = summary2.steps;
   const scaffold = steps.find((s) => s.id === "scaffold");
   const files = (scaffold?.lines ?? []).map((l) => /^\s*create\s+(\S+)/.exec(l)?.[1]).filter((f) => !!f);
   const result = {
-    ok: summary.ok === true,
+    ok: summary2.ok === true,
     dryRun,
     id: who.id,
     name: who.name,
-    dir: summary.dir ?? null,
+    dir: summary2.dir ?? null,
     files,
     steps,
     bootstrapPending: steps.some((s) => s.id === "bootstrap" && s.status === "pending"),
@@ -5513,8 +5485,8 @@ var init_canon_init = __esm({
     };
     toDisplayName = (id) => id.split("-").map((w) => w ? w[0].toUpperCase() + w.slice(1) : w).join(" ");
     hubCli = (bundle) => {
-      const p = join14(dirname7(bundle), "hub.mjs");
-      return existsSync13(p) && existsSync13(join14(dirname7(bundle), "..", "template", "README.md")) ? p : null;
+      const p = join15(dirname8(bundle), "hub.mjs");
+      return existsSync14(p) && existsSync14(join15(dirname8(bundle), "..", "template", "README.md")) ? p : null;
     };
     previewCanonInit = (o) => runInit(o, true);
     applyCanonInit = (o) => runInit(o, false);
@@ -5522,9 +5494,9 @@ var init_canon_init = __esm({
 });
 
 // src/cli.ts
-import { createHash as createHash2 } from "node:crypto";
-import { appendFileSync, existsSync as existsSync15, mkdirSync as mkdirSync5, readFileSync as readFileSync14, writeFileSync as writeFileSync9 } from "node:fs";
-import { basename as basename4, dirname as dirname8, relative as relative4, resolve as resolve12 } from "node:path";
+import { createHash as createHash3 } from "node:crypto";
+import { appendFileSync, existsSync as existsSync16, mkdirSync as mkdirSync6, readFileSync as readFileSync16, writeFileSync as writeFileSync10 } from "node:fs";
+import { basename as basename4, dirname as dirname9, relative as relative5, resolve as resolve13 } from "node:path";
 import { createInterface as createInterface2 } from "node:readline/promises";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
@@ -5741,8 +5713,8 @@ function prStatus({ before, after, baseExit, headExit }) {
   const baseNone = baseExit === NOTHING_CHECKED;
   const headNone = headExit === NOTHING_CHECKED;
   if (baseNone && headNone) return { status: "not-applicable" };
-  if (baseNone) return { status: "first-team" };
-  if (headNone) return { status: "team-removed" };
+  if (baseNone) return { status: "first-agents" };
+  if (headNone) return { status: "agents-removed" };
   const result = compareChecks(before, after);
   const c = result.comparability;
   if (!c.comparable) return { status: "incomparable", reason: c.refused || c.reasons.join("; "), result };
@@ -5763,12 +5735,12 @@ function prReport(i) {
   } else if (s.status === "not-applicable") {
     message = "Not applicable: no agent configuration at the merge base or the PR head.";
     out2.push(`**Not applicable.** No agent configuration (\`.claude/agents/\`, skills, \`CLAUDE.md\`, \`AGENTS.md\`, shared docs) at the merge base or the PR head, so there is nothing to compare. ${range}`);
-  } else if (s.status === "first-team") {
+  } else if (s.status === "first-agents") {
     const found = findingsOf(i.after);
     message = `First agent configuration in this pull request: no baseline; ${plural(found.length, "finding")} at the PR head.`;
     out2.push(`**First agent configuration \u2013 no baseline.** The merge base has no agent configuration, so nothing can be called new or resolved; the findings at the PR head are listed as found. ${range}`);
     table("Found at the PR head", [...found].sort(bySeverity2), out2);
-  } else if (s.status === "team-removed") {
+  } else if (s.status === "agents-removed") {
     const had = findingsOf(i.before);
     message = `Agent configuration removed in this pull request: ${plural(had.length, "finding")} at the merge base no longer apply.`;
     out2.push(`**Agent configuration removed.** The PR head has no agent configuration left; the merge base's findings no longer apply. ${range}`);
@@ -5835,7 +5807,7 @@ init_setup_files();
 init_src();
 var TOP_HINTS = 5;
 var CATEGORY_RANK = { "Conflicting directives": 1, "Cross-group conflict": 2, "Cross-team conflict": 2, "Broken handoff": 2, Boundaries: 2, Verification: 2.5, "Overlapping roles": 3 };
-var TEAM_CATEGORIES = /* @__PURE__ */ new Set(["Cross-group conflict", "Cross-team conflict", "Overlapping roles", "Broken handoff"]);
+var MULTI_AGENT_CATEGORIES = /* @__PURE__ */ new Set(["Cross-group conflict", "Cross-team conflict", "Overlapping roles", "Broken handoff"]);
 var plural2 = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 function counts(quality) {
   const s = quality.summary.bySeverity;
@@ -5922,7 +5894,7 @@ function ruleResults(rules, quality, { tier, agents }) {
   const rank = (r) => CATEGORY_RANK[r.category] ?? 4;
   return [...rules].sort((a, b) => rank(a) - rank(b)).map((r) => {
     const n = visible2.filter((f) => f.rule === r.id).length;
-    const kind = n ? "found" : tier === "free" && r.tier === "pro" && lockedCategories.has(r.category) ? "locked" : agents < 2 && TEAM_CATEGORIES.has(r.category) ? "not-applicable" : "passed";
+    const kind = n ? "found" : tier === "free" && r.tier === "pro" && lockedCategories.has(r.category) ? "locked" : agents < 2 && MULTI_AGENT_CATEGORIES.has(r.category) ? "not-applicable" : "passed";
     return { rule: r, kind, n };
   });
 }
@@ -5952,7 +5924,7 @@ function formatVerdict({ result, scope, notChecked = [], rerun, all = false, com
     "",
     "Scope",
     `  repo:   ${scope.repo}${scope.commit ? ` @ ${scope.commit}` : ""} \xB7 ${scope.date}`,
-    `  agents: ${plural2(scope.agents, "agent")} in ${plural2(scope.teams, "group")}, ${plural2(scope.skills, "skill")}`,
+    `  agents: ${plural2(scope.agents, "agent")}${scope.groups ? ` in ${plural2(scope.groups, "group")}` : ""}, ${plural2(scope.skills, "skill")}`,
     `  files:  ${filesBreakdown(t)}`,
     offline ? `  engine: Crafthall ${scope.hqVersion}, rules ${result.rulesBuild} \u2013 ${scope.engine}: ${plural2(q.findings, "issue")} \u2013 ${q.bySeverity.high} high, ${q.bySeverity.medium} medium, ${q.bySeverity.low} low; health ${q.healthScore}/100` : `  engine: Crafthall ${scope.hqVersion}, engine ${result.version} \u2013 ${scope.engine} (${tier}): ${plural2(q.findings, "issue")} \u2013 ${q.bySeverity.high} high, ${q.bySeverity.medium} medium, ${q.bySeverity.low} low; health ${q.healthScore}/100${quality.locked ? `; ${quality.locked} Pro hints locked` : ""}`
   );
@@ -5993,8 +5965,8 @@ function namesSummary(names) {
   return `${names.count === 1 ? "1 agent has" : `${names.count} agents have`} no persona (suggested: ${list2})`;
 }
 function namesLine(names, { command = `${CLI_BIN} --open` } = {}) {
-  const summary = namesSummary(names);
-  return summary && names ? `Names: ${summary} \u2013 ${command} \u2192 Directory \u2192 Name ${plural2(names.count, "unnamed agent")}` : null;
+  const summary2 = namesSummary(names);
+  return summary2 && names ? `Names: ${summary2} \u2013 ${command} \u2192 Directory \u2192 Name ${plural2(names.count, "unnamed agent")}` : null;
 }
 
 // ../../libs/crafthall-client/src/badge.ts
@@ -6162,6 +6134,22 @@ var readSession = () => null;
 var signInAvailable = () => false;
 var engineAuth = () => null;
 
+// src/build-stamp.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+function readBuildStamp(file) {
+  try {
+    const s = JSON.parse(readFileSync2(file, "utf8"));
+    if (typeof s.commit !== "string" || typeof s.branch !== "string" || typeof s.builtAt !== "string") return null;
+    return { branch: s.branch, commit: s.commit, dirty: s.dirty === true, builtAt: s.builtAt };
+  } catch {
+    return null;
+  }
+}
+function stampLabel(s) {
+  const at = s.builtAt.replace("T", " ").slice(0, 16);
+  return `${s.branch || "detached HEAD"}@${s.commit.slice(0, 8)}, built ${at} UTC${s.dirty ? ", with uncommitted changes" : ""}`;
+}
+
 // src/badge.ts
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute as isAbsolute2, relative as relative2, resolve as resolve2, sep as sep2 } from "node:path";
@@ -6242,7 +6230,7 @@ function suggestName(id, roleType, used = []) {
   const base = NAME_POOLS[roleType][start % NAME_POOLS[roleType].length];
   for (let n = 2; ; n++) if (!taken.has(nameKey(`${base} ${n}`))) return `${base} ${n}`;
 }
-function suggestTeamNames(agents, extraUsed = []) {
+function suggestAgentNames(agents, extraUsed = []) {
   const used = new Set([...extraUsed].map(nameKey));
   for (const a of agents) if (a.persona) used.add(nameKey(a.persona));
   const out2 = /* @__PURE__ */ new Map();
@@ -6259,7 +6247,7 @@ function agentRoleType(id, shownRole, isLead = false) {
   return isLead ? "lead" : roleTypeOf(`${id} ${shownRole}`);
 }
 function missingNames(agents) {
-  const named = suggestTeamNames(agents);
+  const named = suggestAgentNames(agents);
   const seen = /* @__PURE__ */ new Set();
   const ids = [];
   for (const a of agents) {
@@ -6273,11 +6261,10 @@ function missingNames(agents) {
 
 // src/check.ts
 init_collect();
-init_identity_write();
 
 // ../../libs/crafthall-client/src/repo-facts.ts
 import { closeSync, openSync, readSync } from "node:fs";
-import { join as join4 } from "node:path";
+import { join as join3 } from "node:path";
 var MAX_SWIFT_READ = 20;
 var HEAD_BYTES = 2048;
 function firstDir(paths, re) {
@@ -6309,73 +6296,103 @@ function repoFacts(repo, paths) {
     uiTestTarget: firstDir(swift, /UITests$/),
     unitTestTarget: firstDir(swift, /(?<!UI)Tests$/),
     swiftFiles: swift.length,
-    swiftUI: swift.slice(0, MAX_SWIFT_READ).some((p) => /^\s*import\s+SwiftUI\b/m.test(head(join4(repo, p))))
+    swiftUI: swift.slice(0, MAX_SWIFT_READ).some((p) => /^\s*import\s+SwiftUI\b/m.test(head(join3(repo, p))))
   };
 }
 
 // ../../libs/crafthall-client/src/groups-write.ts
 init_src();
 import { randomBytes as randomBytes2 } from "node:crypto";
-import { existsSync as existsSync4, lstatSync as lstatSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync4, realpathSync as realpathSync3, renameSync as renameSync2, statSync as statSync4, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
+import { existsSync as existsSync4, lstatSync as lstatSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync5, realpathSync as realpathSync3, renameSync as renameSync2, statSync as statSync4, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
 import { dirname as dirname3, join as join5, resolve as resolve4, sep as sep5 } from "node:path";
 
-// ../../libs/crafthall-agent-team/src/groups.ts
+// ../../libs/crafthall-agent-groups/src/agent-id.ts
+var AGENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+var isAgentId = (value) => typeof value === "string" && AGENT_ID_PATTERN.test(value);
+
+// ../../libs/crafthall-agent-groups/src/group-color.ts
+var GROUP_COLORS = ["blue", "orange", "teal", "violet", "pink", "green", "amber", "slate"];
+var isGroupColor = (c) => typeof c === "string" && GROUP_COLORS.includes(c);
+
+// ../../libs/crafthall-agent-groups/src/group-id.ts
+var GROUP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,47}$/;
+var isGroupId = (value) => typeof value === "string" && GROUP_ID_PATTERN.test(value);
+
+// ../../libs/crafthall-agent-groups/src/group-name.ts
+var GROUP_NAME_PATTERN = /^[^\p{Cc}\\"`]{1,60}$/u;
+var isGroupName = (value) => typeof value === "string" && value === value.trim() && GROUP_NAME_PATTERN.test(value);
+var groupNameKey = (name) => name.toLowerCase();
+
+// ../../libs/crafthall-agent-groups/src/agent-group.ts
+var MAX_GROUP_AGENTS = 500;
+
+// ../../libs/crafthall-agent-groups/src/groups-file.ts
 var GROUPS_FILE = "docs/crafthall/agents/groups.json";
 var LEGACY_GROUPS_FILE = "docs/crafthall/hq/groups.json";
+var GROUPS_CLAIM = "Crafthall changes your files only after you see the diff and confirm. Agent Groups edit only `docs/crafthall/agents/groups.json`; agent files are never changed.";
+
+// ../../libs/crafthall-agent-groups/src/groups-document.ts
 var GROUPS_VERSION = 1;
 var MAX_GROUPS = 50;
-var MAX_GROUP_AGENTS = 500;
-var GROUP_COLORS = ["blue", "orange", "teal", "violet", "pink", "green", "amber", "slate"];
-var GROUPS_CLAIM = "Crafthall changes your files only after you see the diff and confirm. Agent Groups edit only `docs/crafthall/agents/groups.json`; agent files are never changed.";
-var ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
-var NAME_RE = /^[^\p{Cc}\\"`]{1,60}$/u;
-var AGENT_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-var isGroupColor = (c) => typeof c === "string" && GROUP_COLORS.includes(c);
+var DOCUMENT_KEYS = ["version", "groups"];
+var GROUP_KEYS = ["id", "name", "color", "agents"];
+var BYTE_ORDER_MARK = /^\uFEFF/;
+var isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 function validateGroups(doc) {
-  const out2 = [];
-  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return [{ code: "bad-shape", message: 'expected an object { "version": 1, "groups": [...] }' }];
-  const d = doc;
-  for (const k of Object.keys(d)) if (k !== "version" && k !== "groups") out2.push({ code: "bad-shape", message: `unknown key "${k}"` });
-  if (d.version !== GROUPS_VERSION) out2.push({ code: "bad-version", message: `version must be ${GROUPS_VERSION}${d.version === void 0 ? "" : `, not ${JSON.stringify(d.version)}`}` });
-  if (!Array.isArray(d.groups)) return [...out2, { code: "bad-shape", message: '"groups" must be a list' }];
-  if (d.groups.length > MAX_GROUPS) out2.push({ code: "too-many", message: `at most ${MAX_GROUPS} groups` });
-  const ids = /* @__PURE__ */ new Set();
-  const names = /* @__PURE__ */ new Set();
-  const owner = /* @__PURE__ */ new Map();
-  d.groups.forEach((g, i) => {
-    if (!g || typeof g !== "object" || Array.isArray(g)) return void out2.push({ code: "bad-shape", message: `group ${i + 1} is not an object` });
-    const r = g;
-    const gid = typeof r.id === "string" ? r.id : void 0;
-    const at = gid ? { groupId: gid } : {};
-    for (const k of Object.keys(r)) if (!["id", "name", "color", "agents"].includes(k)) out2.push({ code: "bad-shape", message: `group ${gid ?? i + 1}: unknown key "${k}"`, ...at });
-    if (!gid || !ID_RE.test(gid)) out2.push({ code: "bad-id", message: `group ${i + 1}: id must be lower-case letters, digits and dashes (at most 48)`, ...at });
-    else if (ids.has(gid)) out2.push({ code: "duplicate-id", message: `two groups have the id "${gid}"`, ...at });
-    else ids.add(gid);
-    if (typeof r.name !== "string" || r.name !== r.name.trim() || !NAME_RE.test(r.name)) out2.push({ code: "bad-name", message: `group ${gid ?? i + 1}: name must be 1-60 characters on one line, without \\ " or \``, ...at });
-    else if (names.has(r.name.toLowerCase())) out2.push({ code: "duplicate-name", message: `two groups are called "${r.name}"`, ...at });
-    else names.add(r.name.toLowerCase());
-    if (!isGroupColor(r.color)) out2.push({ code: "bad-color", message: `group ${gid ?? i + 1}: color must be one of ${GROUP_COLORS.join(", ")}`, ...at });
-    if (!Array.isArray(r.agents)) return void out2.push({ code: "bad-shape", message: `group ${gid ?? i + 1}: "agents" must be a list`, ...at });
-    if (r.agents.length > MAX_GROUP_AGENTS) out2.push({ code: "too-many", message: `group ${gid ?? i + 1}: at most ${MAX_GROUP_AGENTS} agents`, ...at });
-    const seen = /* @__PURE__ */ new Set();
-    for (const a of r.agents) {
-      if (typeof a !== "string" || !AGENT_RE.test(a)) {
-        out2.push({ code: "bad-agent", message: `group ${gid ?? i + 1}: ${JSON.stringify(a)} is not an agent id`, ...at });
-        continue;
-      }
-      if (seen.has(a)) continue;
-      seen.add(a);
-      const prev = owner.get(a);
-      if (prev !== void 0 && gid) out2.push({ code: "shared-agent", message: `${a} is in two groups ("${prev}" and "${gid}"); an agent has one group`, groupId: gid, agentId: a });
-      else if (gid) owner.set(a, gid);
+  if (!isRecord(doc)) return [{ code: "bad-shape", message: 'expected an object { "version": 1, "groups": [...] }' }];
+  const problems = [];
+  for (const k of Object.keys(doc)) if (!DOCUMENT_KEYS.includes(k)) problems.push({ code: "bad-shape", message: `unknown key "${k}"` });
+  if (doc.version !== GROUPS_VERSION) problems.push({ code: "bad-version", message: `version must be ${GROUPS_VERSION}${doc.version === void 0 ? "" : `, not ${JSON.stringify(doc.version)}`}` });
+  if (!Array.isArray(doc.groups)) return [...problems, { code: "bad-shape", message: '"groups" must be a list' }];
+  if (doc.groups.length > MAX_GROUPS) problems.push({ code: "too-many", message: `at most ${MAX_GROUPS} groups` });
+  const seen = { ids: /* @__PURE__ */ new Set(), names: /* @__PURE__ */ new Set(), groupOfAgent: /* @__PURE__ */ new Map() };
+  doc.groups.forEach((group2, index) => problems.push(...groupProblems(group2, index, seen)));
+  return problems;
+}
+function groupProblems(group2, index, seen) {
+  if (!isRecord(group2)) return [{ code: "bad-shape", message: `group ${index + 1} is not an object` }];
+  const id = typeof group2.id === "string" ? group2.id : void 0;
+  const where2 = { id, label: id ?? index + 1, at: id ? { groupId: id } : {} };
+  const problems = [];
+  for (const k of Object.keys(group2)) if (!GROUP_KEYS.includes(k)) problems.push({ code: "bad-shape", message: `group ${where2.label}: unknown key "${k}"`, ...where2.at });
+  problems.push(...idProblems(where2, index, seen), ...nameProblems(group2.name, where2, seen));
+  if (!isGroupColor(group2.color)) problems.push({ code: "bad-color", message: `group ${where2.label}: color must be one of ${GROUP_COLORS.join(", ")}`, ...where2.at });
+  if (!Array.isArray(group2.agents)) return [...problems, { code: "bad-shape", message: `group ${where2.label}: "agents" must be a list`, ...where2.at }];
+  return [...problems, ...agentProblems(group2.agents, where2, seen)];
+}
+function idProblems(where2, index, seen) {
+  if (!where2.id || !isGroupId(where2.id)) return [{ code: "bad-id", message: `group ${index + 1}: id must be lower-case letters, digits and dashes (at most 48)`, ...where2.at }];
+  if (seen.ids.has(where2.id)) return [{ code: "duplicate-id", message: `two groups have the id "${where2.id}"`, ...where2.at }];
+  seen.ids.add(where2.id);
+  return [];
+}
+function nameProblems(name, where2, seen) {
+  if (!isGroupName(name)) return [{ code: "bad-name", message: `group ${where2.label}: name must be 1-60 characters on one line, without \\ " or \``, ...where2.at }];
+  if (seen.names.has(groupNameKey(name))) return [{ code: "duplicate-name", message: `two groups are called "${name}"`, ...where2.at }];
+  seen.names.add(groupNameKey(name));
+  return [];
+}
+function agentProblems(agents, where2, seen) {
+  const problems = [];
+  if (agents.length > MAX_GROUP_AGENTS) problems.push({ code: "too-many", message: `group ${where2.label}: at most ${MAX_GROUP_AGENTS} agents`, ...where2.at });
+  const inThisGroup = /* @__PURE__ */ new Set();
+  for (const agent of agents) {
+    if (!isAgentId(agent)) {
+      problems.push({ code: "bad-agent", message: `group ${where2.label}: ${JSON.stringify(agent)} is not an agent id`, ...where2.at });
+      continue;
     }
-  });
-  return out2;
+    if (inThisGroup.has(agent) || !where2.id) continue;
+    inThisGroup.add(agent);
+    const owner = seen.groupOfAgent.get(agent);
+    if (owner === void 0) seen.groupOfAgent.set(agent, where2.id);
+    else problems.push({ code: "shared-agent", message: `${agent} is in two groups ("${owner}" and "${where2.id}"); an agent has one group`, groupId: where2.id, agentId: agent });
+  }
+  return problems;
 }
 function parseGroups(text2) {
   let raw;
   try {
-    raw = JSON.parse(text2.replace(/^\uFEFF/, ""));
+    raw = JSON.parse(text2.replace(BYTE_ORDER_MARK, ""));
   } catch (e) {
     return { doc: null, problems: [{ code: "bad-json", message: `${GROUPS_FILE} is not valid JSON (${e instanceof Error ? e.message : String(e)})` }] };
   }
@@ -6389,22 +6406,23 @@ function serializeGroups(doc) {
   return `${JSON.stringify(normalizeGroups(doc), null, 2)}
 `;
 }
+
+// ../../libs/crafthall-agent-groups/src/resolve.ts
 function resolveGroups(text2, agentIds) {
   if (text2 === void 0) return { source: "none", path: GROUPS_FILE, groups: [], ungrouped: [...agentIds], problems: [], doc: null };
   const { doc, problems } = parseGroups(text2);
   if (!doc) return { source: "invalid", path: GROUPS_FILE, groups: [], ungrouped: [...agentIds], problems, doc: null };
-  const known = new Set(agentIds);
-  const order3 = new Map(agentIds.map((id, i) => [id, i]));
+  const position = new Map(agentIds.map((id, i) => [id, i]));
   const placed = /* @__PURE__ */ new Set();
-  const out2 = [];
+  const missingProblems = [];
   const groups = doc.groups.map((g) => {
-    const present = g.agents.filter((a) => known.has(a)).sort((a, b) => order3.get(a) - order3.get(b));
-    const missing = g.agents.filter((a) => !known.has(a));
+    const present = g.agents.filter((a) => position.has(a)).sort((a, b) => position.get(a) - position.get(b));
+    const missing = g.agents.filter((a) => !position.has(a));
     for (const a of present) placed.add(a);
-    for (const a of missing) out2.push({ code: "missing-agent", message: `${GROUPS_FILE}: group "${g.name}" lists ${a}, but no agent file has that id`, groupId: g.id, agentId: a });
+    for (const a of missing) missingProblems.push({ code: "missing-agent", message: `${GROUPS_FILE}: group "${g.name}" lists ${a}, but no agent file has that id`, groupId: g.id, agentId: a });
     return { id: g.id, name: g.name, color: g.color, agentIds: present, missing };
   });
-  return { source: "file", path: GROUPS_FILE, groups, ungrouped: agentIds.filter((a) => !placed.has(a)), problems: out2, doc };
+  return { source: "file", path: GROUPS_FILE, groups, ungrouped: agentIds.filter((a) => !placed.has(a)), problems: missingProblems, doc };
 }
 
 // ../../libs/crafthall-client/src/groups-write.ts
@@ -6419,7 +6437,7 @@ function ownedFileText(repo, rel, legacy) {
   for (const p of [rel, legacy]) {
     try {
       const file = safeTarget(repo, p);
-      if (existsSync4(file)) return readFileSync4(file, "utf8");
+      if (existsSync4(file)) return readFileSync5(file, "utf8");
     } catch {
     }
   }
@@ -6470,14 +6488,14 @@ function readRequest2(req) {
   if (problems.length) throw new WriteRefused("bad-request", problems.map((p) => p.message).join("; "));
   return doc;
 }
-var scanAgentIds = (root) => buildTeam(collectRepo(root, { warn: () => void 0, teamLabels: repoTeamLabels(root) }).snapshot).agents.map((a) => a.id);
+var scanAgentIds = (root) => buildAgentsModel(collectRepo(root, { warn: () => void 0 }).snapshot).agents.map((a) => a.id);
 function planGroups(repo, req, { trusted, agentIds = scanAgentIds } = {}) {
   const doc = readRequest2(req);
   const root = realpathSync3(resolve4(repo));
   const { file, missing } = targetOf(root);
   const legacy = legacySource(root, GROUPS_FILE, LEGACY_GROUPS_FILE);
   const source = legacy ? join5(root, legacy) : file;
-  const before = existsSync4(source) ? readFileSync4(source, "utf8") : "";
+  const before = existsSync4(source) ? readFileSync5(source, "utf8") : "";
   const listed = new Set((before ? parseGroups(before).doc?.groups ?? [] : []).flatMap((g) => g.agents));
   const requested = doc.groups.flatMap((g) => g.agents);
   let ids = agentIds(root, false);
@@ -6534,7 +6552,7 @@ function writePlanned(repo, rel, create, text2) {
 }
 
 // ../../libs/crafthall-client/src/ignore-write.ts
-import { existsSync as existsSync5, readFileSync as readFileSync5, realpathSync as realpathSync4 } from "node:fs";
+import { existsSync as existsSync5, readFileSync as readFileSync6, realpathSync as realpathSync4 } from "node:fs";
 import { join as join6, resolve as resolve5 } from "node:path";
 
 // ../../libs/crafthall-agent-team/src/ignores.ts
@@ -6544,7 +6562,7 @@ var IGNORE_VERSION = 1;
 var MAX_IGNORES = 500;
 var MAX_REASON = 300;
 var IGNORE_CLAIM = "Crafthall changes your files only after you see the diff and confirm. Ignoring a hint edits only `docs/crafthall/agents/ignore.json`; agent files are never changed.";
-var ID_RE2 = /^[a-z0-9][a-z0-9-]{0,63}:[^\p{Cc}]{1,400}$/u;
+var ID_RE = /^[a-z0-9][a-z0-9-]{0,63}:[^\p{Cc}]{1,400}$/u;
 var RULE_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 var FILE_RE = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\p{Cc}\\]{1,400}$/u;
 var REASON_RE = /^[^\p{Cc}]*$/u;
@@ -6566,7 +6584,7 @@ function validateIgnores(doc) {
     for (const k of Object.keys(r)) if (!["id", "rule", "file", "reason"].includes(k)) out2.push({ code: "bad-shape", message: `${n}: unknown key "${k}"`, entry });
     if (r.id !== void 0 && (r.rule !== void 0 || r.file !== void 0)) out2.push({ code: "bad-shape", message: `${n}: give either "id" or "rule" (with an optional "file"), not both`, entry });
     else if (r.id === void 0 && r.rule === void 0) out2.push({ code: "bad-shape", message: `${n}: needs "id" or "rule"`, entry });
-    if (r.id !== void 0 && (typeof r.id !== "string" || !ID_RE2.test(r.id))) out2.push({ code: "bad-id", message: `${n}: "id" must be a hint id like "orphan-agent:release-bot"`, entry });
+    if (r.id !== void 0 && (typeof r.id !== "string" || !ID_RE.test(r.id))) out2.push({ code: "bad-id", message: `${n}: "id" must be a hint id like "orphan-agent:release-bot"`, entry });
     if (r.rule !== void 0 && (typeof r.rule !== "string" || !RULE_RE.test(r.rule))) out2.push({ code: "bad-rule", message: `${n}: "rule" must be a rule id like "broken-reference"`, entry });
     if (r.file !== void 0 && (typeof r.file !== "string" || !FILE_RE.test(r.file))) out2.push({ code: "bad-file", message: `${n}: "file" must be a path inside the repo, like ".claude/agents/dev.md"`, entry });
     if (r.reason !== void 0 && (typeof r.reason !== "string" || r.reason.length > MAX_REASON || !REASON_RE.test(r.reason))) out2.push({ code: "bad-reason", message: `${n}: "reason" must be one line of at most ${MAX_REASON} characters`, entry });
@@ -6622,7 +6640,7 @@ function healthScoreOf(bySeverity3, agents, findings) {
   const raw = Math.max(0, Math.round(100 - penalty * 100 / (Math.max(agents, 1) * 10)));
   return findings ? Math.min(99, raw) : 100;
 }
-function resummarize(summary, findings) {
+function resummarize(summary2, findings) {
   const bySeverity3 = { high: 0, medium: 0, low: 0 };
   const byTier = { free: 0, pro: 0 };
   const byKind = { error: 0, risk: 0, improvement: 0 };
@@ -6633,13 +6651,13 @@ function resummarize(summary, findings) {
   }
   const counted2 = byKind.error + byKind.risk;
   return {
-    ...summary,
+    ...summary2,
     findings: findings.length,
     bySeverity: bySeverity3,
     byTier,
-    ...summary.byKind ? { byKind } : {},
-    ...summary.verdict ? { verdict: { ok: counted2 === 0, counted: counted2 } } : {},
-    healthScore: healthScoreOf(bySeverity3, summary.agents, findings.length)
+    ...summary2.byKind ? { byKind } : {},
+    ...summary2.verdict ? { verdict: { ok: counted2 === 0, counted: counted2 } } : {},
+    healthScore: healthScoreOf(bySeverity3, summary2.agents, findings.length)
   };
 }
 function applyIgnores(quality, text2) {
@@ -6699,7 +6717,7 @@ function planIgnore(repo, req, { trusted } = {}) {
   const { file, missing } = targetOf(root, IGNORE_FILE);
   const legacy = legacySource(root, IGNORE_FILE, LEGACY_IGNORE_FILE);
   const source = legacy ? join6(root, legacy) : file;
-  const before = existsSync5(source) ? readFileSync5(source, "utf8") : "";
+  const before = existsSync5(source) ? readFileSync6(source, "utf8") : "";
   let doc = emptyIgnores();
   if (before) {
     const parsed = parseIgnores(before);
@@ -6858,7 +6876,7 @@ var OWNS = 4;
 var list = (xs) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 var THIN = 2;
 function coverage(snapshot) {
-  const { agents, agentFiles } = buildTeam(snapshot);
+  const { agents, agentFiles } = buildAgentsModel(snapshot);
   const bodies = new Map(agentFiles.map((f) => [f.path, f.text]));
   const shared = snapshot.files.filter((f) => !agentFiles.includes(f) && setupKind(f.path) !== "settings" && setupKind(f.path) !== "mcp").map((f) => f.text).join("\n");
   const caps = CAPABILITIES.map((cap) => {
@@ -6936,15 +6954,14 @@ var GROUP_KEY_PREFIX = "group:";
 var FOCUS_CLAIM = "Crafthall changes your files only after you see the diff and confirm. Focus edits only its own marked section of `CLAUDE.md`; agent files are never changed.";
 var HEADING = "## Focus";
 var INTRO = "Set in Crafthall. Each entry is for the agents it names.";
-var OLD_HEADING = "## Team focus";
-var OLD_INTRO = "Set in Crafthall. Each line is for the agents it names.";
-var GROUP_RE = /^- Agents (.+?) \((team|group) (.+?), `([^`]+)`\):(?: (.+))?$/;
+var SECTION_TEXT_RE = /^## |^Set in Crafthall\./;
+var ENTRY_RE = /^- Agents (.+?) \((\w+) (.+?), `([^`]+)`\):(?: (.+))?$/;
 var ALL_RE = /^- All agents:(?: (.+))?$/;
 var POINT_RE = /^ {2,}- (.+)$/;
 var BAD_TEXT = /[\u0000-\u001f\u007f`]|<!--|-->/;
 function focusKey(target) {
   if (target.kind === "all") return ALL_KEY;
-  return target.kind === "group" ? `${GROUP_KEY_PREFIX}${target.id}` : target.id;
+  return `${GROUP_KEY_PREFIX}${target.id}`;
 }
 function validateFocusText(text2) {
   if (typeof text2 !== "string") return ["focus must be text"];
@@ -6971,8 +6988,7 @@ function focusLines(target, points) {
   if (target.kind === "all") head2 = "- All agents:";
   else {
     const agents = [...target.agentIds].sort();
-    const word = target.kind === "group" ? "group" : "team";
-    head2 = `- Agents ${agents.join(", ") || "(none)"} (${word} ${oneLine(target.label, word === "group" ? "Group" : "Team")}, \`${focusKey(target)}\`):`;
+    head2 = `- Agents ${agents.join(", ") || "(none)"} (group ${oneLine(target.label, "Group")}, \`${focusKey(target)}\`):`;
   }
   return list2.length === 1 ? [`${head2} ${list2[0]}`] : [head2, ...list2.map((p) => `  - ${p}`)];
 }
@@ -6988,16 +7004,21 @@ function parseFocus(text2) {
   const entries = [];
   const unreadable = [];
   let open;
+  let skipping = false;
   for (let i = start + 1; i < (end ?? lines2.length); i++) {
     const l = lines2[i].trimEnd();
-    const g = GROUP_RE.exec(l);
+    const g = ENTRY_RE.exec(l);
     const a = g ? null : ALL_RE.exec(l);
     const p = g || a ? null : POINT_RE.exec(l);
-    if (g) {
+    if (p && skipping) continue;
+    skipping = false;
+    if (g && !(g[2] === "group" && g[4].startsWith(GROUP_KEY_PREFIX))) {
+      open = void 0;
+      skipping = true;
+    } else if (g) {
       const agents = g[1] === "(none)" ? [] : g[1].split(",").map((x) => x.trim()).filter(Boolean);
       const key = g[4];
-      const kind = g[2] === "group" && key.startsWith(GROUP_KEY_PREFIX) ? "group" : "team";
-      open = { key, kind, id: kind === "group" ? key.slice(GROUP_KEY_PREFIX.length) : key, label: g[3], agents, points: g[5] ? [g[5].trim()] : [], line: i + 1, endLine: i + 1 };
+      open = { key, kind: "group", id: key.slice(GROUP_KEY_PREFIX.length), label: g[3], agents, points: g[5] ? [g[5].trim()] : [], line: i + 1, endLine: i + 1 };
       entries.push(open);
     } else if (a) {
       open = { key: ALL_KEY, kind: "all", id: "", label: "All agents", agents: [], points: a[1] ? [a[1].trim()] : [], line: i + 1, endLine: i + 1 };
@@ -7008,7 +7029,7 @@ function parseFocus(text2) {
     } else {
       if (l.trim()) open = void 0;
       const t = l.trim();
-      if (t && t !== HEADING && t !== INTRO && t !== OLD_HEADING && t !== OLD_INTRO) unreadable.push(i + 1);
+      if (t && t !== HEADING && t !== INTRO && !SECTION_TEXT_RE.test(t)) unreadable.push(i + 1);
     }
   }
   for (const e of entries) if (!e.points.length) unreadable.push(e.line);
@@ -7052,38 +7073,6 @@ function withFocus(before, target, points) {
   let res = out2.join("\n");
   if (!section.length) res = res.replace(/\n+$/, "\n");
   return res === "\n" ? "" : res;
-}
-function focusProblems(text2, teams, groups) {
-  const sec = parseFocus(text2);
-  const out2 = [];
-  if (sec.start !== void 0 && sec.end === void 0) out2.push({ code: "unclosed-section", message: `The focus section has no end marker (${FOCUS_END}).`, line: sec.start + 1 });
-  for (const line2 of sec.unreadable) out2.push({ code: "unreadable-line", message: "A line in the focus section is not a focus entry, so Crafthall cannot read it.", line: line2 });
-  const byKey = new Map([...teams.map((t) => [t.id, t]), ...(groups ?? []).map((g) => [focusKey({ ...g, kind: "group" }), g])]);
-  const seen = /* @__PURE__ */ new Set();
-  for (const e of sec.entries) {
-    const what = e.kind === "all" ? "all agents" : `${e.kind} \`${e.id}\``;
-    if (seen.has(e.key)) {
-      out2.push({ code: "duplicate-team", message: `The focus for ${what} has more than one entry.`, line: e.line, teamId: e.key });
-      continue;
-    }
-    seen.add(e.key);
-    if (e.points.length > MAX_POINTS) out2.push({ code: "too-many-points", message: `The focus for ${what} has ${e.points.length} points; Crafthall writes at most ${MAX_POINTS}.`, line: e.line, teamId: e.key });
-    if (e.kind === "all" || e.kind === "group" && !groups) continue;
-    const team = byKey.get(e.key);
-    if (!team) {
-      out2.push({ code: "unknown-team", message: `The focus entry is for ${what}, which ${e.kind === "group" ? "the groups file" : "no agent file"} names any more (renamed or removed).`, line: e.line, teamId: e.key });
-      continue;
-    }
-    const now = new Set(team.agentIds);
-    const listed = new Set(e.agents);
-    const extra = e.agents.filter((a) => !now.has(a)).sort();
-    const missing = team.agentIds.filter((a) => !listed.has(a)).sort();
-    if (extra.length || missing.length) {
-      const parts = [missing.length ? `missing ${missing.join(", ")}` : "", extra.length ? `no longer in the ${e.kind}: ${extra.join(", ")}` : ""].filter(Boolean);
-      out2.push({ code: "agents-changed", message: `The focus entry for ${e.kind} ${team.label} names other agents than the ${e.kind} has now (${parts.join("; ")}).`, line: e.line, teamId: e.key, extra, missing });
-    }
-  }
-  return out2;
 }
 function withoutFocusText(snapshot) {
   const file = snapshot.files.find((f) => f.path === FOCUS_FILE);
@@ -7378,9 +7367,9 @@ var SETUP_TOOLS = /* @__PURE__ */ new Set([
 ]);
 var MCP_TYPES = /* @__PURE__ */ new Set(["stdio", "http", "streamable-http", "sse", "ws", "sdk"]);
 var REMOTE_TYPES = /* @__PURE__ */ new Set(["http", "streamable-http", "sse", "ws"]);
-function finding(rule, key, severity, summary, evidence2, fix) {
+function finding(rule, key, severity, summary2, evidence2, fix) {
   const r = SETUP_RULES.find((x) => x.id === rule);
-  return { id: `${rule}:${key}`, rule, title: r.title, category: r.category, tier: r.tier, severity, agents: [], summary, evidence: evidence2, fix };
+  return { id: `${rule}:${key}`, rule, title: r.title, category: r.category, tier: r.tier, severity, agents: [], summary: summary2, evidence: evidence2, fix };
 }
 function distance(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -7616,7 +7605,7 @@ function ruleMcpServerInvalid(c, mcp) {
     if (servers.type !== "object") continue;
     for (const s of servers.entries) {
       const at = [{ file: f.path, line: s.keyLine, quote: lineText(f, s.keyLine) }];
-      const bad = (key, summary, fix) => out2.push(finding("mcp-server-invalid", `${f.path}:${s.key}:${key}`, "high", summary, at, fix));
+      const bad = (key, summary2, fix) => out2.push(finding("mcp-server-invalid", `${f.path}:${s.key}:${key}`, "high", summary2, at, fix));
       if (s.value.type !== "object") {
         bad("not-object", `MCP server \`${s.key}\` in ${f.path} is not an object, so it cannot start.`, "Make the server an object with `command` (local) or `type` and `url` (remote).");
         continue;
@@ -7689,7 +7678,6 @@ var FREE_RULES = [
   { id: "unknown-tool", title: "Unknown tool in the tool list", category: "Definition error", tier: "free", description: "A `tools:` entry is not a Claude Code tool name and not an MCP tool; a near-miss of a known name is a typo." },
   // The rest of the Claude Code setup (owner, 2026-11-27): settings, hooks, `.mcp.json` (setup.ts).
   ...SETUP_RULES,
-  { id: "stale-team-focus", title: "Group focus out of date", category: "Definition error", tier: "free", description: "A group focus line in CLAUDE.md (set in Crafthall) names a group that no longer exists or other agents than the group has now, so some agents miss it." },
   { id: "unresolved-skill", title: "Skill name that does not resolve", category: "Definition error", tier: "free", description: "A shared file tells an agent to use a skill by a name that no project skill, command or Claude Code built-in answers to; plugin and personal skills Crafthall cannot see are never reported as broken." }
 ];
 var TOOL_LIST_VERSION = "Claude Code 2.1";
@@ -7781,8 +7769,6 @@ function classifyFree(f) {
       if (f.id.includes(":renamed-"))
         return { kind: "improvement", impact: "The agent may run without the tool if Claude Code no longer accepts the old name; the current name always works.", method: `Each \`tools:\` entry was compared with the Claude Code tool list (${TOOL_LIST_VERSION}) and its list of renamed tools.` };
       return f.id.includes(":typo-") ? { ...ERROR2, impact: "Claude Code does not grant a tool it does not know, so the agent runs without the tool it was meant to have.", method: `Each \`tools:\` entry was compared with the Claude Code tool list (${TOOL_LIST_VERSION}); this name is one or two characters from a known tool.` } : { kind: "risk", confidence: "low", impact: "If the name is wrong, the agent runs without that tool; if it is a newer tool, nothing is wrong.", method: `Each \`tools:\` entry was compared with the Claude Code tool list (${TOOL_LIST_VERSION}); this name is in neither the list nor the MCP form.` };
-    case "stale-team-focus":
-      return f.id.includes(":unknown-team") || f.id.includes(":agents-changed") ? { ...ERROR2, impact: "Agents read the focus line by their own names, so an agent missing from it never sees the group focus, and a removed group keeps a line no agent is meant to follow.", method: "Each focus line in Crafthall's section of CLAUDE.md was compared with the groups and agents read from the agent files." } : { kind: "risk", confidence: "high", impact: "Crafthall cannot read or update this part of the focus section.", method: "The lines between Crafthall's focus markers in CLAUDE.md were parsed." };
     case "unresolved-skill":
       return f.severity === "medium" ? { kind: "risk", confidence: "high", impact: "Claude Code has no skill by this name in this workspace, so the agent works without the instructions it was sent to; the name is one or two characters from a project skill.", method: `Each skill invocation (skill \`x\`, \`skills:\`, \`Skill(x)\`) was resolved against the project skills (folder name and \`name:\`), commands and Claude Code built-ins (skills docs of ${SKILL_DOCS_DATE}); this name is a near-miss of one.` } : { kind: "risk", confidence: "low", impact: "If the skill is meant to be in this workspace, the agent works without it; if it is a personal, enterprise or plugin skill, nothing is wrong, but teammates without it get a different result.", method: `Each skill invocation was resolved against the project skills (folder name and \`name:\`), commands and Claude Code built-ins (skills docs of ${SKILL_DOCS_DATE}); this name matches none of them, and skills outside the repo cannot be seen.` };
     default:
@@ -7798,18 +7784,17 @@ function withKind(f, classify2) {
 }
 function contextOf(input) {
   const sorted = [...input.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0).map((f) => isSetupFile(f.path) ? { ...f, text: redactSetupText(f.path, f.text) } : f);
-  const focusSource = sorted.find((f) => f.path === FOCUS_FILE)?.text;
   const snapshot = withoutFocusText({ ...input, files: sorted.filter((f) => !isSetupFile(f.path) || setupKind(f.path) === "command") });
   const setupFiles = sorted.filter((f) => isSetupFile(f.path));
-  const { agents, teams, agentFiles, byId, matchers } = buildTeam(snapshot);
-  return { snapshot, agents, teams, byId, matchers, agentFiles, setupFiles, ...focusSource !== void 0 ? { focusSource } : {} };
+  const { agents, agentFiles, byId, matchers } = buildAgentsModel(snapshot);
+  return { snapshot, agents, byId, matchers, agentFiles, setupFiles };
 }
 var commandFiles = (c) => c.setupFiles.filter((f) => setupKind(f.path) === "command");
-function findingOf(rules, rule, key, severity, agents, summary, evidence2, fix) {
+function findingOf(rules, rule, key, severity, agents, summary2, evidence2, fix) {
   const r = rules.find((x) => x.id === rule);
-  return { id: `${rule}:${key}`, rule, title: r.title, category: r.category, tier: r.tier, severity, agents, summary, evidence: evidence2, fix };
+  return { id: `${rule}:${key}`, rule, title: r.title, category: r.category, tier: r.tier, severity, agents, summary: summary2, evidence: evidence2, fix };
 }
-var finding2 = (rule, key, severity, agents, summary, evidence2, fix) => findingOf(FREE_RULES, rule, key, severity, agents, summary, evidence2, fix);
+var finding2 = (rule, key, severity, agents, summary2, evidence2, fix) => findingOf(FREE_RULES, rule, key, severity, agents, summary2, evidence2, fix);
 function lineOf(text2, re) {
   const i = lines(text2).findIndex((l) => re.test(l));
   return i < 0 ? 1 : i + 1;
@@ -7825,11 +7810,10 @@ function freeFindings(c) {
     ...ruleInvalidFrontmatter(c),
     ...ruleUnknownTool(c),
     ...setupFindings(c),
-    ...ruleStaleTeamFocus(c),
     ...ruleUnresolvedSkill(c)
   ];
 }
-function summarize(c, teams, rawFindings, rules, rank = () => 4, classify2 = classifyFree, lead = () => false) {
+function summarize(c, rawFindings, rules, rank = () => 4, classify2 = classifyFree, lead = () => false) {
   const findings = rawFindings.map((f) => withKind(f, classify2));
   const sevOrder = { high: 0, medium: 1, low: 2 };
   const group2 = (f) => f.kind === "error" || lead(f) ? 0 : f.kind === "risk" ? 1 : 2;
@@ -7849,12 +7833,10 @@ function summarize(c, teams, rawFindings, rules, rank = () => 4, classify2 = cla
   const counted2 = byKind.error + byKind.risk;
   return {
     agents: c.agents,
-    teams,
     findings,
     rules,
     summary: {
       agents: c.agents.length,
-      teams: teams.length,
       handoffs: c.agents.reduce((n, a) => n + new Set(a.handoffs.map((h) => h.to)).size, 0),
       findings: findings.length,
       bySeverity: bySeverity3,
@@ -8310,18 +8292,6 @@ function ruleUnknownTool(c) {
   }
   return out2;
 }
-function ruleStaleTeamFocus(c) {
-  const text2 = c.focusSource;
-  if (text2 === void 0) return [];
-  const problems = focusProblems(text2, c.teams.map((t) => ({ id: t.id, label: t.label, agentIds: t.agentIds })));
-  const textLines = lines(text2);
-  return problems.map((p) => {
-    const quote = clip(clean(textLines[p.line - 1] ?? ""));
-    const team = p.teamId ? c.teams.find((t) => t.id === p.teamId) : void 0;
-    const fix = p.code === "agents-changed" ? `Open group ${team?.label ?? p.teamId} in Crafthall and save its focus again, or edit the line so it names ${team ? team.agentIds.slice().sort().join(", ") : "the group's agents"}.` : p.code === "unknown-team" ? "Remove the line, or set the focus again on the group it was meant for in Crafthall." : p.code === "duplicate-team" ? "Keep one focus line per group; remove the others." : p.code === "unclosed-section" ? `Add the end marker ${FOCUS_END} after the last focus line.` : "Move other text outside Crafthall's focus markers, or remove the line.";
-    return finding2("stale-team-focus", `${FOCUS_FILE}:${p.line}:${p.code}`, p.code === "agents-changed" || p.code === "unknown-team" ? "medium" : "low", p.code === "agents-changed" ? [...p.missing ?? []] : [], p.message, [{ file: FOCUS_FILE, line: p.line, quote }], fix);
-  });
-}
 var SKILL_DOCS_DATE = "2026-11-29";
 var BUILTIN_SKILL_NAMES = /* @__PURE__ */ new Set([
   "add-dir",
@@ -8507,8 +8477,8 @@ var RULES = [
   { id: "handoff-path-mismatch", title: "Handoff file path does not match", category: "Broken handoff", tier: "pro", description: "One agent writes a file at one path and the agent that reads it looks at another, or writes into a folder nothing reads while the repo keeps that file elsewhere." },
   { id: "orphan-agent", title: "Nobody delegates to this agent", category: "Broken handoff", tier: "pro", description: "No other agent, skill or shared document names the agent." },
   { id: "missing-boundaries", title: "No boundaries defined", category: "Boundaries", tier: "pro", description: "The agent file never says what the agent must not do." },
-  // Verification practices (#375; Claude Code team, claude.dev 2026-11-16; docs/testing.md): each fires only on a line
-  // or an agent that shows the problem, never on a missing phrase in an otherwise good team.
+  // Verification practices (#375; claude.dev 2026-11-16; docs/testing.md): each fires only on a line
+  // or an agent that shows the problem, never on a missing phrase in an otherwise good setup.
   { id: "missing-verification", title: "Code changes are never verified", category: "Verification", tier: "pro", description: "An agent that writes code names no test, check or review step and hands its work to no agent that tests or reviews it." },
   { id: "unbounded-retry", title: "Retry loop without a limit", category: "Verification", tier: "pro", description: "An agent is told to keep trying until checks pass, with no limit on rounds and no point where it hands back or escalates." },
   { id: "flaky-test-loophole", title: "Failing tests may be skipped or retried", category: "Verification", tier: "pro", description: "A file allows skipping, disabling, retrying or sleeping around failing tests instead of fixing the cause." }
@@ -8518,7 +8488,7 @@ function checkQuality(input, options = {}) {
   const conflicts = ruleConflictingDirective(ctx);
   const conflictPairs = new Set(conflicts.filter((f) => f.agents.length === 2).map((f) => [...f.agents].sort().join("+")));
   const findings = [
-    // The definition rules (free.ts) first, then the team-level rules below (tier 'pro' – a label for a future Pro, ADR-0006).
+    // The definition rules (free.ts) first, then the cross-agent rules below (tier 'pro' – a label for a future Pro, ADR-0006).
     ...freeFindings(ctx),
     ...conflicts,
     ...ruleCrossTeamBoundary(ctx),
@@ -8538,7 +8508,7 @@ function checkQuality(input, options = {}) {
   const runs = (tier, id) => (!allowed || allowed.has(tier)) && !off.has(id);
   const rules = allowed || off.size ? RULES.filter((r) => runs(r.tier, r.id)) : RULES;
   const kept = allowed || off.size ? findings.filter((f) => runs(f.tier, f.rule)) : findings;
-  return summarize(ctx, ctx.teams, kept, rules, rankOf, classify, (f) => f.rule === "conflicting-directive");
+  return summarize(ctx, kept, rules, rankOf, classify, (f) => f.rule === "conflicting-directive");
 }
 function classifyPro(f) {
   switch (f.rule) {
@@ -8581,7 +8551,7 @@ var RULE_RANK = {
   "overlapping-roles": 3
 };
 var rankOf = (rule) => RULE_RANK[rule] ?? 4;
-var finding3 = (rule, key, severity, agents, summary, evidence2, fix) => findingOf(RULES, rule, key, severity, agents, summary, evidence2, fix);
+var finding3 = (rule, key, severity, agents, summary2, evidence2, fix) => findingOf(RULES, rule, key, severity, agents, summary2, evidence2, fix);
 var POLICIES = [
   {
     id: "outreach",
@@ -9648,12 +9618,12 @@ function check(snapshot, options = {}) {
 }
 
 // src/offline.ts
-var FREE_RULES_BUILD = true ? "2e5ea4f7f901bde9" : "unbundled";
-var OFFLINE_VERSION = `offline-${true ? "0.6.0+cf359ea9" : "0.0.0-dev"}`;
+var FREE_RULES_BUILD = true ? "ac2d059988f2355e" : "unbundled";
+var OFFLINE_VERSION = `offline-${true ? "0.7.0+a8030324" : "0.0.0-dev"}`;
 function tasksOf(body) {
   return Array.isArray(body?.tasks) ? body.tasks.filter((t) => typeof t === "string").slice(0, 10).map((t) => t.slice(0, 2e3)) : [];
 }
-var snapshotOf = (body) => ({ files: body.files, allPaths: body.allPaths, ...body.teamLabels ? { teamLabels: body.teamLabels } : {} });
+var snapshotOf = (body) => ({ files: body.files, allPaths: body.allPaths });
 function offlineResult(snapshot, tier = "free", { disabled = DISABLED_RULES } = {}) {
   const caps = capabilitiesOf(tier);
   const r = check(snapshotOf(snapshot), { tiers: caps.ruleTiers, capabilities: caps, exclude: disabled, tasks: tasksOf(snapshot) });
@@ -9675,15 +9645,15 @@ var showResultPage = async () => ({ opened: false });
 var SUPPORTED2 = "Crafthall checks Claude Code agents: .claude/agents/ (subfolders too), .claude/skills/ and CLAUDE.md. Nothing was checked.";
 var OFFLINE_LABEL = "on this machine (offline, nothing sent)";
 async function checkRepo(o) {
-  const r = await checkTeam(o);
-  return r.team ? { ...r, groups: repoGroups(r.repo, r.team.agents.map((a) => a.id)) } : r;
+  const r = await checkAgents(o);
+  return r.model && !r.groups ? { ...r, groups: repoGroups(r.repo, r.model.agents.map((a) => a.id)) } : r;
 }
-async function checkTeam(o) {
+async function checkAgents(o) {
   const repo = resolve7(o.path);
   if (!existsSync7(repo) || !statSync6(repo).isDirectory()) return { code: 2, message: `crafthall: ${o.path} is not a folder`, sent: false };
-  const { snapshot, paths, skipped, commandsSkipped, otherFormats } = collectRepo(repo, { teamLabels: repoTeamLabels(repo) });
+  const { snapshot, paths, skipped, commandsSkipped, otherFormats } = collectRepo(repo);
   const facts = repoFacts(repo, paths);
-  const team = buildTeam(snapshot);
+  const model = buildAgentsModel(snapshot);
   const repoName = basename(repo);
   let contextCost = null;
   let contextLine = "";
@@ -9694,18 +9664,19 @@ async function checkTeam(o) {
   } catch {
     contextCost = null;
   }
-  if (team.agents.length === 0) {
+  if (model.agents.length === 0) {
     const message = otherFormats.length ? `Crafthall: format not supported yet. Found ${otherFormats.join(" and ")} in ${repoName}. ${SUPPORTED2}` : `Crafthall: no agents found in ${repoName}. ${SUPPORTED2}`;
-    const empty = { kind: otherFormats.length ? "other-format" : "no-team", message, formats: otherFormats };
-    return { code: 3, message, sent: false, empty, facts, repo, repoName, snapshot, team: { agents: team.agents, teams: team.teams }, commit: gitIn(repo, "rev-parse", "--short", "HEAD"), generatedAt: (/* @__PURE__ */ new Date()).toISOString(), filesRead: snapshot.files.map((f) => f.path), skills: snapshot.files.filter((f) => /\.claude\/skills\/[^/]+\/SKILL\.md$/.test(f.path)).length };
+    const empty = { kind: otherFormats.length ? "other-format" : "no-agents", message, formats: otherFormats };
+    return { code: 3, message, sent: false, empty, facts, repo, repoName, snapshot, model: { agents: model.agents }, commit: gitIn(repo, "rev-parse", "--short", "HEAD"), generatedAt: (/* @__PURE__ */ new Date()).toISOString(), filesRead: snapshot.files.map((f) => f.path), skills: snapshot.files.filter((f) => /\.claude\/skills\/[^/]+\/SKILL\.md$/.test(f.path)).length };
   }
-  if (o.offline) return { ...finish(o, { repo, repoName, snapshot, skipped, commandsSkipped, otherFormats, team, result: offlineResult(snapshot), store: false, offline: true, contextCost, contextLine }), facts };
-  const r = await engineCheck(o, { repo, repoName, snapshot, skipped, commandsSkipped, otherFormats, team, contextCost, contextLine }, finish);
+  if (o.offline) return { ...finish(o, { repo, repoName, snapshot, skipped, commandsSkipped, otherFormats, model, result: offlineResult(snapshot), store: false, offline: true, contextCost, contextLine }), facts };
+  const r = await engineCheck(o, { repo, repoName, snapshot, skipped, commandsSkipped, otherFormats, model, contextCost, contextLine }, finish);
   return r && typeof r === "object" ? { ...r, facts } : r;
 }
-function finish(o, { repo, repoName, snapshot, skipped, commandsSkipped = [], otherFormats, team, result: answer, store, offline, contextCost, contextLine }) {
+function finish(o, { repo, repoName, snapshot, skipped, commandsSkipped = [], otherFormats, model, result: answer, store, offline, contextCost, contextLine }) {
   const result = withRepoIgnores(answer, repo);
-  const summary = teamSummary(team);
+  const summary2 = agentsSummary(model);
+  const groups = repoGroups(repo, model.agents.map((a) => a.id));
   const files = snapshot.files;
   const filesRead = files.map((f) => f.path);
   const skills = filesRead.filter((p) => /\.claude\/skills\/[^/]+\/SKILL\.md$/.test(p)).length;
@@ -9719,12 +9690,12 @@ function finish(o, { repo, repoName, snapshot, skipped, commandsSkipped = [], ot
     files.length > MAX_FILES && `${files.length} files collected; the engine reads at most ${MAX_FILES}.`,
     "Other agent formats (AGENTS.md, .cursor/rules/) and files outside the include list."
   ].filter(Boolean);
-  const scope = { repo: repoName, commit, date: generatedAt.slice(0, 10), hqVersion: o.version, engine: engineLabel, filesRead, agents: summary.agents, teams: summary.teams, skills };
-  const names = missingNames(team.agents.map((a) => ({ id: a.id, persona: a.persona, roleType: agentRoleType(a.id, displayRole(a), a.isLead) })));
+  const scope = { repo: repoName, commit, date: generatedAt.slice(0, 10), hqVersion: o.version, engine: engineLabel, filesRead, agents: summary2.agents, groups: groups.source === "file" ? groups.groups.length : 0, skills };
+  const names = missingNames(model.agents.map((a) => ({ id: a.id, persona: a.persona, roleType: agentRoleType(a.id, displayRole(a), a.isLead) })));
   const lines2 = formatVerdict({ result, scope, notChecked, rerun: o.rerun, all: !!o.all, compareCmd: o.compareCmd, offline, names, contextLine });
   const code = counts(result.quality).n > 0 ? 1 : 0;
   const page = store ? resultPage(result, o.ui || "") : null;
-  return { code, lines: lines2, result, scope, notChecked, repo, snapshot, team: { agents: team.agents, teams: team.teams }, summary, repoName, commit, generatedAt, filesRead, skills, sent: !offline, stored: store, page, offline, ...contextCost ? { contextCost } : {} };
+  return { code, lines: lines2, result, scope, notChecked, repo, snapshot, model: { agents: model.agents }, groups, summary: summary2, repoName, commit, generatedAt, filesRead, skills, sent: !offline, stored: store, page, offline, ...contextCost ? { contextCost } : {} };
 }
 
 // src/doctor.ts
@@ -9953,7 +9924,7 @@ init_identity_write();
 // ../../libs/crafthall-client/src/focus-write.ts
 init_src();
 import { randomBytes as randomBytes3 } from "node:crypto";
-import { existsSync as existsSync8, readFileSync as readFileSync7, realpathSync as realpathSync5, renameSync as renameSync3, statSync as statSync7, writeFileSync as writeFileSync4 } from "node:fs";
+import { existsSync as existsSync8, readFileSync as readFileSync8, realpathSync as realpathSync5, renameSync as renameSync3, statSync as statSync7, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join8, resolve as resolve9, sep as sep7 } from "node:path";
 init_identity_patch();
 init_collect();
@@ -9966,19 +9937,17 @@ function targetOf2(root) {
     throw e;
   }
 }
-var SCOPES = ["all", "team", "group"];
+var SCOPES = ["all", "group"];
 function readRequest4(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new WriteRefused("bad-request", "expected { scope, id, points }");
   const req = body;
-  const legacy = "teamId" in req || "text" in req;
-  const keys = legacy ? ["teamId", "text", "hashes"] : ["scope", "id", "points", "hashes"];
-  for (const k of Object.keys(req)) if (!keys.includes(k)) throw new WriteRefused("not-writable-key", `Focus takes only ${keys.filter((x) => x !== "hashes").map((x) => `"${x}"`).join(", ")}, not "${k}"`);
-  const scope = legacy ? "team" : req.scope;
-  const id = legacy ? req.teamId : req.id;
-  if (!SCOPES.includes(scope)) throw new WriteRefused("bad-request", 'scope must be "all", "team" or "group"');
+  const keys = ["scope", "id", "points", "hashes"];
+  for (const k of Object.keys(req)) if (!keys.includes(k)) throw new WriteRefused("not-writable-key", `Focus takes only "scope", "id", "points", not "${k}"`);
+  const { scope, id } = req;
+  if (!SCOPES.includes(scope)) throw new WriteRefused("bad-request", 'scope must be "all" or "group"');
   if (scope !== "all" && (typeof id !== "string" || !id)) throw new WriteRefused("bad-request", `id must be a ${scope} id`);
   if (scope === "all" && id !== void 0) throw new WriteRefused("bad-request", "the focus for all agents takes no id");
-  const raw = legacy ? req.text === null ? null : [req.text] : req.points;
+  const raw = req.points;
   if (raw === null) return { scope, id, points: null };
   const problems = validateFocusPoints(raw);
   if (problems.length) throw new WriteRefused("bad-request", problems.join("; "));
@@ -9989,21 +9958,15 @@ function planFocus(repo, req, { trusted } = {}) {
   const root = realpathSync5(resolve9(repo));
   const file = targetOf2(root);
   const exists = existsSync8(file);
-  const before = exists ? readFileSync7(file, "utf8") : "";
+  const before = exists ? readFileSync8(file, "utf8") : "";
   let target;
   if (scope === "all") target = { kind: "all" };
   else {
-    const model = buildTeam(collectRepo(root, { warn: () => void 0, teamLabels: repoTeamLabels(root) }).snapshot);
-    if (scope === "team") {
-      const team = model.teams.find((t) => t.id === id);
-      if (!team) throw new WriteRefused("unknown-agent", `no group "${id}" in this workspace`);
-      target = { kind: "team", id: team.id, label: team.label, agentIds: team.agentIds };
-    } else {
-      const groups = repoGroups(root, model.agents.map((a) => a.id));
-      const group2 = groups.source === "file" ? groups.groups.find((g) => g.id === id) : void 0;
-      if (!group2) throw new WriteRefused("unknown-agent", `no group "${id}" in ${groups.path}`);
-      target = { kind: "group", id: group2.id, label: group2.name, agentIds: group2.agentIds };
-    }
+    const model = buildAgentsModel(collectRepo(root, { warn: () => void 0 }).snapshot);
+    const groups = repoGroups(root, model.agents.map((a) => a.id));
+    const group2 = groups.source === "file" ? groups.groups.find((g) => g.id === id) : void 0;
+    if (!group2) throw new WriteRefused("unknown-agent", `no group "${id}" in ${groups.path}`);
+    target = { kind: "group", id: group2.id, label: group2.name, agentIds: group2.agentIds };
   }
   let after;
   try {
@@ -10044,8 +10007,137 @@ function focusWriter(repo) {
   };
 }
 
+// ../../libs/crafthall-client/src/portrait-write.ts
+init_src();
+init_collect();
+init_identity_write();
+init_portraits();
+import { createHash as createHash2, randomBytes as randomBytes4 } from "node:crypto";
+import { existsSync as existsSync9, mkdirSync as mkdirSync3, readFileSync as readFileSync9, readdirSync as readdirSync4, realpathSync as realpathSync6, renameSync as renameSync4, unlinkSync as unlinkSync2, writeFileSync as writeFileSync5 } from "node:fs";
+import { dirname as dirname4, isAbsolute as isAbsolute4, join as join9, relative as relative4, resolve as resolve10, sep as sep8 } from "node:path";
+var PORTRAIT_CLAIM = "Crafthall changes only the image file of this agent in your portraits folder, and nothing else.";
+var UPLOAD_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/avif": "avif" };
+var ABSENT = "";
+var AGENT_ID = /^[^/\\?#:%.][^/\\?#:%]*$/;
+var PORTRAIT_NAME = /^(.+)\.(webp|avif|png|jpg)$/;
+var sha2562 = (bytes) => createHash2("sha256").update(bytes).digest("hex");
+function looksLike(type, bytes) {
+  const at = (offset, text2) => bytes.subarray(offset, offset + text2.length).toString("latin1") === text2;
+  if (type === "image/png") return at(0, "\x89PNG\r\n\n");
+  if (type === "image/jpeg") return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  if (type === "image/webp") return at(0, "RIFF") && at(8, "WEBP");
+  if (type === "image/avif") return at(4, "ftypavif") || at(4, "ftypavis");
+  return false;
+}
+function readRequest5(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new WriteRefused("bad-request", "expected { id, image }");
+  const req = body;
+  for (const k of Object.keys(req)) if (k !== "id" && k !== "image" && k !== "hashes") throw new WriteRefused("not-writable-key", `An icon upload takes only "id" and "image", not "${k}"`);
+  if (typeof req.id !== "string" || !AGENT_ID.test(req.id)) throw new WriteRefused("bad-request", "id must be an agent id");
+  if (req.image === null) return { id: req.id, image: null };
+  const image = req.image;
+  if (!image || typeof image !== "object" || typeof image.type !== "string" || typeof image.data !== "string") throw new WriteRefused("bad-request", "image must be { type, data } (base64) or null");
+  const ext = UPLOAD_TYPES[image.type];
+  if (!ext) throw new WriteRefused("bad-request", "the image must be PNG, JPEG, WebP or AVIF");
+  const bytes = Buffer.from(image.data, "base64");
+  if (!bytes.length) throw new WriteRefused("bad-request", "the image is empty");
+  if (bytes.length > MAX_PORTRAIT_BYTES) throw new WriteRefused("bad-request", `the image is larger than ${MAX_PORTRAIT_BYTES / 1024 / 1024} MB`);
+  if (!looksLike(image.type, bytes)) throw new WriteRefused("bad-request", `the file is not a ${ext.toUpperCase()} image`);
+  return { id: req.id, image: { type: image.type, bytes } };
+}
+function portraitsFolder(root) {
+  const config = readRepoConfig(root);
+  const given = typeof config.portraitsDir === "string" && config.portraitsDir.trim() ? config.portraitsDir.trim() : DEFAULT_PORTRAITS_DIR;
+  const dir = resolve10(root, given);
+  if (isAbsolute4(given) || !isInside(root, dir) || dir === root) throw new WriteRefused("outside-repo", `the portraits folder ${given} is outside the repo`);
+  let existing = dir;
+  while (!existsSync9(existing)) existing = dirname4(existing);
+  if (!isInside(root, realpathSync6(existing))) throw new WriteRefused("outside-repo", `the portraits folder ${given} leads outside the repo through a symlink`);
+  return relative4(root, dir).split(sep8).join("/");
+}
+var sizeText = (n) => n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(2)} MB`;
+function summary(rel, before, after) {
+  const lines2 = [`--- a/${rel}`, `+++ b/${rel}`, "@@ image @@"];
+  if (before) lines2.push(`-image ${sizeText(before.length)}`);
+  if (after) lines2.push(`+image ${sizeText(after.length)}`);
+  return `${lines2.join("\n")}
+`;
+}
+function plannedFiles(folderRel, folderAbs, id, image) {
+  const target = image ? `${id}.${UPLOAD_TYPES[image.type]}` : null;
+  const names = existsSync9(folderAbs) ? readdirSync4(folderAbs).filter((n) => PORTRAIT_NAME.exec(n)?.[1] === id) : [];
+  const files = names.filter((n) => n !== target).map((n) => ({ rel: `${folderRel}/${n}`, after: null }));
+  if (target && image) files.push({ rel: `${folderRel}/${target}`, after: image.bytes });
+  return files.sort((a, b) => a.rel.localeCompare(b.rel));
+}
+function currentBytes(root, rel) {
+  const file = safeTarget(root, rel);
+  return existsSync9(file) ? readFileSync9(file) : null;
+}
+function planPortrait(repo, body, { trusted = /* @__PURE__ */ new Set() } = {}) {
+  const { id, image } = readRequest5(body);
+  const root = realpathSync6(resolve10(repo));
+  const model = buildAgentsModel(collectRepo(root, { warn: () => void 0 }).snapshot);
+  if (!model.agents.some((a) => a.id === id)) throw new WriteRefused("unknown-agent", `no agent "${id}" in this repo`);
+  const folder = portraitsFolder(root);
+  const folderAbs = join9(root, folder);
+  const exists = existsSync9(folderAbs);
+  const changes = [];
+  const warnings = [];
+  const after = /* @__PURE__ */ new Map();
+  for (const f of plannedFiles(folder, folderAbs, id, image)) {
+    const before = exists ? currentBytes(root, f.rel) : null;
+    if (before && f.after && before.equals(f.after)) continue;
+    const state = gitState(root, f.rel);
+    if (state === null) warnings.push(`${f.rel}: this folder is not a git repository, so nothing can restore the file. ${COMMIT_FIRST}`);
+    else if (state && before && !trusted.has(sha2562(before))) throw new WriteRefused("dirty", `${f.rel} ${state}. ${COMMIT_FIRST}`);
+    changes.push({ path: f.rel, kind: "portrait", hash: before ? sha2562(before) : ABSENT, diff: summary(f.rel, before, f.after) });
+    after.set(f.rel, f.after);
+  }
+  if (!changes.length) throw new WriteRefused("nothing", image ? "nothing to change: this agent already has this image" : "nothing to change: this agent has no image of its own");
+  return { changes, warnings: [...new Set(warnings)], claim: PORTRAIT_CLAIM, create: exists ? [] : [folder], after };
+}
+function applyPortrait(repo, body, options = {}) {
+  const hashes = body && body.hashes;
+  if (!hashes || typeof hashes !== "object" || Array.isArray(hashes)) throw new WriteRefused("bad-request", "apply needs the hashes from the preview");
+  const plan = planPortrait(repo, body, options);
+  const previewed = hashes;
+  const paths = plan.changes.map((c) => c.path).sort();
+  if (paths.join("\n") !== Object.keys(previewed).sort().join("\n")) throw new WriteRefused("stale", "the files changed since the preview \u2013 preview again");
+  for (const c of plan.changes) if (previewed[c.path] !== c.hash) throw new WriteRefused("stale", `${c.path} changed since the preview \u2013 preview again`);
+  const root = realpathSync6(resolve10(repo));
+  for (const folder of plan.create) mkdirSync3(join9(root, folder), { recursive: true });
+  let hash;
+  for (const [rel, bytes] of plan.after) {
+    const file = safeTarget(root, rel);
+    if (!bytes) {
+      unlinkSync2(file);
+      continue;
+    }
+    const tmp = `${file}.crafthall-${randomBytes4(4).toString("hex")}.tmp`;
+    writeFileSync5(tmp, bytes, { mode: 420, flag: "wx" });
+    renameSync4(tmp, file);
+    hash = sha2562(bytes);
+  }
+  return { written: paths, ...hash ? { hash } : {} };
+}
+function portraitWriter(repo) {
+  const trusted = /* @__PURE__ */ new Set();
+  return {
+    plan: (body) => {
+      const { after: _after, ...plan } = planPortrait(repo, body, { trusted });
+      return plan;
+    },
+    apply: (body) => {
+      const done = applyPortrait(repo, body, { trusted });
+      if (done.hash) trusted.add(done.hash);
+      return done;
+    }
+  };
+}
+
 // src/fix-done.ts
-import { existsSync as existsSync10, renameSync as renameSync4, statSync as statSync8, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync11, renameSync as renameSync5, statSync as statSync8, writeFileSync as writeFileSync6 } from "node:fs";
 import { basename as basename2 } from "node:path";
 
 // ../../libs/crafthall-consent/src/disclosure.ts
@@ -10141,11 +10233,11 @@ function requestFingerprint(request) {
 }
 
 // src/fix-request.ts
-import { randomBytes as randomBytes4 } from "node:crypto";
-import { existsSync as existsSync9, mkdtempSync, readFileSync as readFileSync8, rmSync } from "node:fs";
+import { randomBytes as randomBytes5 } from "node:crypto";
+import { existsSync as existsSync10, mkdtempSync, readFileSync as readFileSync10, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { isAbsolute as isAbsolute4, join as join9 } from "node:path";
+import { isAbsolute as isAbsolute5, join as join10 } from "node:path";
 var MAX_HINTS = 300;
 var MAX_TEXT2 = 2e3;
 var MAX_EVIDENCE2 = 10;
@@ -10310,7 +10402,7 @@ function fixDisclosure(req) {
 }
 function inboxFrom(env, { platform = process.platform } = {}) {
   const path = env.CLAUDE_CODE_MESSAGING_SOCKET;
-  if (!path || !(isAbsolute4(path) || /^\\\\[.?]\\pipe\\/.test(path))) return null;
+  if (!path || !(isAbsolute5(path) || /^\\\\[.?]\\pipe\\/.test(path))) return null;
   const token = env.CLAUDE_CODE_MESSAGING_TOKEN;
   if (platform === "win32" && !token) return null;
   return {
@@ -10341,11 +10433,11 @@ function doneCommand(bundle, dir, secret) {
   const q = (s) => /^[\w./:@=+-]+$/.test(s) ? s : `"${s.replace(/(["\\$`])/g, "\\$1")}"`;
   return `node ${q(bundle)} fix-done --dir ${q(dir)} --job ${secret}`;
 }
-var doneFile = (dir, secret) => join9(dir, `${secret}.json`);
+var doneFile = (dir, secret) => join10(dir, `${secret}.json`);
 function createFixJobs(o) {
   const now = o.now ?? Date.now;
-  const secret = o.secret ?? (() => randomBytes4(24).toString("hex"));
-  const consent = createConsentLedger({ now, newToken: o.consentToken ?? (() => randomBytes4(24).toString("hex")) });
+  const secret = o.secret ?? (() => randomBytes5(24).toString("hex"));
+  const consent = createConsentLedger({ now, newToken: o.consentToken ?? (() => randomBytes5(24).toString("hex")) });
   const spendConsent = (body, req) => {
     try {
       consent.redeem(body.consent, requestFingerprint(req));
@@ -10356,7 +10448,7 @@ function createFixJobs(o) {
   };
   let dir = o.dir ?? "";
   const ownDir = !o.dir;
-  const folder = () => dir ||= mkdtempSync(join9(tmpdir(), "crafthall-fix-"));
+  const folder = () => dir ||= mkdtempSync(join10(tmpdir(), "crafthall-fix-"));
   let timer = null;
   const stopWatch = () => {
     if (timer) clearInterval(timer);
@@ -10408,10 +10500,10 @@ function createFixJobs(o) {
       stopWatch();
       timer = setInterval(() => {
         if (job !== mine || mine.state !== "working") return stopWatch();
-        if (!existsSync9(file)) return;
+        if (!existsSync10(file)) return;
         let report = {};
         try {
-          report = JSON.parse(readFileSync8(file, "utf8"));
+          report = JSON.parse(readFileSync10(file, "utf8"));
         } catch {
         }
         rmSync(file, { force: true });
@@ -10503,13 +10595,13 @@ function runFixDone(o, { out: out2, err: err2 }) {
 ${FIX_DONE_USAGE}`);
     return 2;
   }
-  if (!existsSync10(o.dir) || !statSync8(o.dir).isDirectory()) {
+  if (!existsSync11(o.dir) || !statSync8(o.dir).isDirectory()) {
     err2(`crafthall fix-done: the dashboard's job folder ${o.dir} is gone \u2013 the dashboard has stopped. Nothing to report.`);
     return 1;
   }
   const file = doneFile(o.dir, o.job);
-  writeFileSync5(`${file}.tmp`, JSON.stringify({ fixed: o.fixed, skipped: o.skipped, note: o.note, failed: o.failed, ...o.notAProblem.length ? { notAProblem: o.notAProblem } : {} }));
-  renameSync4(`${file}.tmp`, file);
+  writeFileSync6(`${file}.tmp`, JSON.stringify({ fixed: o.fixed, skipped: o.skipped, note: o.note, failed: o.failed, ...o.notAProblem.length ? { notAProblem: o.notAProblem } : {} }));
+  renameSync5(`${file}.tmp`, file);
   out2("crafthall: reported to the dashboard; it re-checks the repository and shows the result in a moment.");
   return 0;
 }
@@ -10518,13 +10610,13 @@ ${FIX_DONE_USAGE}`);
 init_portraits();
 import { timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { existsSync as existsSync14, readFileSync as readFileSync13, statSync as statSync12 } from "node:fs";
-import { extname, join as join15, normalize as normalize3, resolve as resolve11, sep as sep9 } from "node:path";
+import { existsSync as existsSync15, readFileSync as readFileSync15, statSync as statSync12 } from "node:fs";
+import { extname, join as join16, normalize as normalize3, resolve as resolve12, sep as sep10 } from "node:path";
 
 // src/viewer-prefs.ts
-import { mkdirSync as mkdirSync3, readFileSync as readFileSync9, renameSync as renameSync5, writeFileSync as writeFileSync6 } from "node:fs";
+import { mkdirSync as mkdirSync4, readFileSync as readFileSync11, renameSync as renameSync6, writeFileSync as writeFileSync7 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { dirname as dirname4, join as join10 } from "node:path";
+import { dirname as dirname5, join as join11 } from "node:path";
 
 // src/user-env.ts
 var ENV_PREFIX = "CRAFTHALL_";
@@ -10551,13 +10643,13 @@ var GROUP_PACK_KEY = /^[A-Za-z0-9._:-]{1,100}\/(~ungrouped|[a-z0-9][a-z0-9-]{0,4
 var packMap = (v) => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length <= MAX_GROUP_PACKS && Object.entries(v).every(([k, x]) => GROUP_PACK_KEY.test(k) && typeof x === "string" && ID.test(x));
 var idList = (v) => Array.isArray(v) && v.length <= MAX_HIDDEN && v.every((x) => typeof x === "string" && ID.test(x));
 function prefsDir(env = {}) {
-  return userEnv(env, "CONFIG_DIR") || join10(env.XDG_CONFIG_HOME || join10(env.HOME || homedir2(), ".config"), "crafthall");
+  return userEnv(env, "CONFIG_DIR") || join11(env.XDG_CONFIG_HOME || join11(env.HOME || homedir2(), ".config"), "crafthall");
 }
-var prefsFile = (dir) => join10(dir, "viewer-prefs.json");
+var prefsFile = (dir) => join11(dir, "viewer-prefs.json");
 function readPrefs(file) {
   let raw;
   try {
-    raw = JSON.parse(readFileSync9(file, "utf8"));
+    raw = JSON.parse(readFileSync11(file, "utf8"));
   } catch {
     return {};
   }
@@ -10589,11 +10681,11 @@ function writePrefs(file, body) {
     else if (typeof v === "string" && ID.test(v)) next[k] = v;
     else throw bad(`${k} must be a short id or null`);
   }
-  mkdirSync3(dirname4(file), { recursive: true, mode: 448 });
+  mkdirSync4(dirname5(file), { recursive: true, mode: 448 });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync6(tmp, `${JSON.stringify(next)}
+  writeFileSync7(tmp, `${JSON.stringify(next)}
 `, { mode: 384 });
-  renameSync5(tmp, file);
+  renameSync6(tmp, file);
   return next;
 }
 
@@ -10617,10 +10709,10 @@ var TYPES = {
   ".woff2": "font/woff2",
   ".ico": "image/x-icon"
 };
-var MAX_BODY = 2 * 1024 * 1024;
+var MAX_BODY = 3 * 1024 * 1024;
 function findViewer(bundleDir) {
-  const dir = join15(bundleDir, "viewer");
-  return existsSync14(join15(dir, "index.html")) ? dir : null;
+  const dir = join16(bundleDir, "viewer");
+  return existsSync15(join16(dir, "index.html")) ? dir : null;
 }
 function readBody(req) {
   return new Promise((ok, fail) => {
@@ -10645,7 +10737,7 @@ function tokenOk(given, token) {
 }
 var IDLE_CONNECTION_MS = 65e3;
 function startViewer(o) {
-  const root = resolve11(o.viewerDir);
+  const root = resolve12(o.viewerDir);
   const label = o.report.label;
   const index = [{ label, repo: o.report.repo, commit: o.report.commit, generatedAt: o.report.generatedAt, agents: o.report.summary?.agents ?? 0 }];
   const reports = /* @__PURE__ */ new Map([
@@ -10685,7 +10777,7 @@ function startViewer(o) {
       } catch {
         return json(res, 400, { error: "bad path" });
       }
-      if (path === "/v1/health") return json(res, 200, { ok: true, version: o.version });
+      if (path === "/v1/health") return json(res, 200, { ok: true, version: o.version, ...o.build ? { build: o.build } : {} });
       CRAFTHALL_PRODUCT_TAB: if (path === "/v1/product-hub") {
         const root2 = o.productHub?.root ?? o.fix?.repo;
         if (!root2) return json(res, 404, { error: "not found" });
@@ -10796,10 +10888,10 @@ function startViewer(o) {
         }
         if (path !== "/v1/identity/preview" && path !== "/v1/identity/apply") return json(res, 404, { error: "not found" });
       }
-      if (path.startsWith("/v1/identity/") || path.startsWith("/v1/groups/") || path.startsWith("/v1/ignore/") || path.startsWith("/v1/focus/")) {
-        const kind = path.startsWith("/v1/groups/") ? "groups" : path.startsWith("/v1/ignore/") ? "ignore" : path.startsWith("/v1/focus/") ? "focus" : "identity";
+      if (path.startsWith("/v1/identity/") || path.startsWith("/v1/groups/") || path.startsWith("/v1/ignore/") || path.startsWith("/v1/focus/") || path.startsWith("/v1/portraits/")) {
+        const kind = path.startsWith("/v1/groups/") ? "groups" : path.startsWith("/v1/ignore/") ? "ignore" : path.startsWith("/v1/focus/") ? "focus" : path.startsWith("/v1/portraits/") ? "portraits" : "identity";
         const groups = kind === "groups";
-        if (!write || groups && !write.groupsPlan || kind === "ignore" && !write.ignorePlan || kind === "focus" && !write.focusPlan) return json(res, 404, { error: "not found" });
+        if (!write || groups && !write.groupsPlan || kind === "ignore" && !write.ignorePlan || kind === "focus" && !write.focusPlan || kind === "portraits" && !write.portraitPlan) return json(res, 404, { error: "not found" });
         if (kind !== "identity" && path !== `/v1/${kind}/preview` && path !== `/v1/${kind}/apply`) return json(res, 404, { error: "not found" });
         if (req.method !== "POST") return json(res, 405, { error: "POST only" });
         if (req.headers.origin !== origin) return json(res, 403, { error: "wrong origin" });
@@ -10813,10 +10905,10 @@ function startViewer(o) {
         }
         try {
           if (path.endsWith("/preview")) {
-            const { create: _create, ...plan } = kind === "ignore" ? write.ignorePlan(body) : kind === "focus" ? write.focusPlan(body) : groups ? write.groupsPlan(body) : write.plan(body);
+            const { create: _create, ...plan } = kind === "portraits" ? write.portraitPlan(body) : kind === "ignore" ? write.ignorePlan(body) : kind === "focus" ? write.focusPlan(body) : groups ? write.groupsPlan(body) : write.plan(body);
             return json(res, 200, { ...plan, changes: plan.changes.map(({ path: p, kind: k, hash, diff, before }) => ({ path: p, kind: k, hash, diff, ...groups ? { before } : {} })) });
           }
-          const { hash: _hash, ...done } = kind === "ignore" ? write.ignoreApply(body) : kind === "focus" ? write.focusApply(body) : groups ? write.groupsApply(body) : write.apply(body);
+          const { hash: _hash, ...done } = kind === "portraits" ? write.portraitApply(body) : kind === "ignore" ? write.ignoreApply(body) : kind === "focus" ? write.focusApply(body) : groups ? write.groupsApply(body) : write.apply(body);
           const next = await write.rescan();
           reports.set(`reports/${label}.json`, JSON.stringify({ ...next, label }));
           return json(res, 200, { ...done, summary: next.summary ?? null });
@@ -10882,13 +10974,13 @@ function startViewer(o) {
         const p = portraits.get(rel);
         const file2 = p && portraitFile(p.dir, p.name);
         if (!file2) return json(res, 404, { error: "no such portrait" });
-        return send(res, 200, p.type, readFileSync13(file2));
+        return send(res, 200, p.type, readFileSync15(file2));
       }
       if (rel.startsWith("reports/")) return json(res, 404, { error: "no such report" });
-      const file = resolve11(root, normalize3(rel || "index.html"));
-      if (file !== root && !file.startsWith(root + sep9)) return json(res, 403, { error: "outside the viewer" });
-      if (!existsSync14(file) || !statSync12(file).isFile()) return json(res, 404, { error: "not found" });
-      return send(res, 200, TYPES[extname(file)] || "application/octet-stream", readFileSync13(file));
+      const file = resolve12(root, normalize3(rel || "index.html"));
+      if (file !== root && !file.startsWith(root + sep10)) return json(res, 403, { error: "outside the viewer" });
+      if (!existsSync15(file) || !statSync12(file).isFile()) return json(res, 404, { error: "not found" });
+      return send(res, 200, TYPES[extname(file)] || "application/octet-stream", readFileSync15(file));
     } catch (e) {
       return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
     }
@@ -10980,7 +11072,6 @@ function parseSet(argv) {
     if (at < 1) return { ...o, error: `expected key=value, got "${p}"` };
     kv[p.slice(0, at)] = p.slice(at + 1);
   }
-  if (target.startsWith("team:")) return { ...o, error: "group editing is not available (parked, #851); Crafthall can change only persona" };
   const bad = Object.keys(kv).filter((k) => k !== "persona");
   if (bad.length) return { ...o, error: `Crafthall can change only the persona of an agent, not ${bad.join(", ")} (ids are never renamed)` };
   o.request = { agents: [{ id: target, ...Object.fromEntries(Object.entries(kv).map(([k, v]) => [k, v || null])) }] };
@@ -11028,11 +11119,10 @@ ${SET_USAGE}`);
     throw e;
   }
   io.out(`changed: ${done.written.join(", ")}`);
-  const team = buildTeam(collectRepo(o.repo, { warn: () => void 0, teamLabels: repoTeamLabels(o.repo) }).snapshot);
+  const model = buildAgentsModel(collectRepo(o.repo, { warn: () => void 0 }).snapshot);
   for (const a of o.request.agents ?? []) {
-    const now = team.agents.find((x) => x.id === a.id);
-    const t = team.teams.find((x) => x.id === now?.team);
-    if (now) io.out(`re-scan: ${now.id} \u2013 persona ${now.persona || "(none)"}, group ${t?.label ?? now.team}`);
+    const now = model.agents.find((x) => x.id === a.id);
+    if (now) io.out(`re-scan: ${now.id} \u2013 persona ${now.persona || "(none)"}`);
   }
   return 0;
 }
@@ -11043,9 +11133,11 @@ var runLogin = () => 2;
 var runLogout = () => 2;
 
 // src/cli.ts
-var VERSION = true ? "0.6.0+cf359ea9" : "0.0.0-dev";
+var VERSION = true ? "0.7.0+a8030324" : "0.0.0-dev";
 var CHANNEL = true ? "public" : "dev";
 var VERSION_LABEL = `${VERSION} (${CHANNEL} channel)`;
+var STAMP = readBuildStamp(fileURLToPath2(new URL("./build-stamp.json", import.meta.url)));
+var BUILD_LABEL = STAMP ? stampLabel(STAMP) : void 0;
 var USAGE2 = usageFor(CHANNEL);
 var out = (s) => process.stdout.write(s.endsWith("\n") ? s : `${s}
 `);
@@ -11054,11 +11146,11 @@ var err = (s) => process.stderr.write(`${s}
 function selfCommand() {
   const main2 = process.argv[1] || CLI_BIN;
   if (basename4(main2) === CLI_BIN || process.env.npm_lifecycle_event === "npx") return CLI_BIN;
-  const rel = relative4(process.cwd(), main2);
+  const rel = relative5(process.cwd(), main2);
   return `node ${rel.startsWith("..") ? main2 : rel}`;
 }
 function loadCheck(path) {
-  const data = JSON.parse(readFileSync14(path, "utf8"));
+  const data = JSON.parse(readFileSync16(path, "utf8"));
   if (!data || !data.quality || !Array.isArray(data.quality.findings)) throw new Error("no quality.findings \u2013 save it with crafthall --save-check <file>");
   return data;
 }
@@ -11086,9 +11178,9 @@ async function runCompare(o) {
 }
 function runPrReport(o) {
   const read = (f) => {
-    if (!f || !existsSync15(f)) return null;
+    if (!f || !existsSync16(f)) return null;
     try {
-      return JSON.parse(readFileSync14(f, "utf8"));
+      return JSON.parse(readFileSync16(f, "utf8"));
     } catch {
       return null;
     }
@@ -11113,15 +11205,21 @@ var untilStopped = () => new Promise((ok) => {
   process.once("SIGTERM", ok);
 });
 function reportOf(r, label) {
-  const summary = r.summary ?? { agents: 0, teams: 0, handoffs: 0 };
-  return { generatedAt: r.generatedAt, label, repo: r.repoName, commit: r.commit, filesRead: r.filesRead, skills: r.skills, agents: r.team.agents, teams: r.team.teams, ...r.groups ? { groups: r.groups } : {}, summary: { agents: summary.agents, teams: summary.teams, handoffs: summary.handoffs }, snapshot: r.snapshot, portraits: {}, notChecked: r.notChecked ?? [], rerun: r.rerun, ...r.offline ? { offline: true } : {}, ...r.empty ? { empty: r.empty } : {}, ...r.facts ? { facts: r.facts } : {}, ...r.contextCost ? { contextCost: r.contextCost } : {} };
+  const summary2 = r.summary ?? { agents: 0, handoffs: 0 };
+  return { generatedAt: r.generatedAt, label, repo: r.repoName, commit: r.commit, filesRead: r.filesRead, skills: r.skills, agents: r.model.agents, ...r.groups ? { groups: r.groups } : {}, summary: { agents: summary2.agents, handoffs: summary2.handoffs }, snapshot: r.snapshot, portraits: {}, notChecked: r.notChecked ?? [], rerun: r.rerun, ...r.offline ? { offline: true } : {}, ...r.empty ? { empty: r.empty } : {}, ...r.facts ? { facts: r.facts } : {}, ...r.contextCost ? { contextCost: r.contextCost } : {} };
 }
 async function openView({ o, viewerDir, r, recheck }) {
   const label = r.repoName.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "") || "repo";
   const report = reportOf(r, label);
-  const portraitsDir = portraitsDirOf(r.repo, readRepoConfig(r.repo));
-  const { portraits, files: portraitFiles } = portraitEntries(label, findPortraits(portraitsDir, r.team.agents.map((a) => a.id)), portraitsDir);
-  report.portraits = portraits;
+  const portraitFiles = /* @__PURE__ */ new Map();
+  const readPortraits = (agentIds) => {
+    const portraitsDir = portraitsDirOf(r.repo, readRepoConfig(r.repo));
+    const { portraits, files } = portraitEntries(label, findPortraits(portraitsDir, agentIds), portraitsDir);
+    portraitFiles.clear();
+    for (const [k, v] of files) portraitFiles.set(k, v);
+    return portraits;
+  };
+  report.portraits = readPortraits(r.model.agents.map((a) => a.id));
   let view;
   try {
     const afterCheck = (answer) => withRepoIgnores(answer, r.repo);
@@ -11129,6 +11227,7 @@ async function openView({ o, viewerDir, r, recheck }) {
     let ignoreWritten;
     const groups = groupsWriter(r.repo);
     const focus = focusWriter(r.repo);
+    const portraitsWrite = portraitWriter(r.repo);
     const write = {
       token: sessionToken(),
       plan: (body) => planIdentity(r.repo, body),
@@ -11137,9 +11236,12 @@ async function openView({ o, viewerDir, r, recheck }) {
       groupsPlan: (body) => groups.plan(body),
       groupsApply: (body) => groups.apply(body),
       // Ignored hints: "Not a problem" / "Undo" in the Review – the same flow for docs/crafthall/agents/ignore.json.
-      // Team focus (#1311): the same flow for Crafthall's marked section of CLAUDE.md.
+      // Focus (#1311): the same flow for Crafthall's marked section of CLAUDE.md.
       focusPlan: (body) => focus.plan(body),
       focusApply: (body) => focus.apply(body),
+      // Agent icons (#1762): the same flow for one image in the portraits folder.
+      portraitPlan: (body) => portraitsWrite.plan(body),
+      portraitApply: (body) => portraitsWrite.apply(body),
       ignorePlan: (body) => planIgnore(r.repo, body, { trusted: ignoreWritten }),
       ignoreApply: (body) => {
         const done = applyIgnore(r.repo, body, { trusted: ignoreWritten });
@@ -11148,13 +11250,15 @@ async function openView({ o, viewerDir, r, recheck }) {
       },
       rescan: async () => {
         const n = await recheck();
-        return n && n.team ? { ...reportOf({ ...n, rerun: r.rerun, offline: r.offline }, label), portraits: report.portraits } : report;
+        if (!n || !n.model) return report;
+        report.portraits = readPortraits(n.model.agents.map((a) => a.id));
+        return { ...reportOf({ ...n, rerun: r.rerun, offline: r.offline }, label), portraits: report.portraits };
       }
     };
-    const fix = { inbox: inboxFrom(process.env), repo: r.repo, bundle: resolve12(process.argv[1] || "") };
+    const fix = { inbox: inboxFrom(process.env), repo: r.repo, bundle: resolve13(process.argv[1] || "") };
     const base = basePort(process.env);
     if (base.ignored) err(`crafthall: ${base.ignored}`);
-    view = await startOnStablePort((port) => startViewer({ viewerDir, report, engine: o.engine, key: o.key, auth: engineAuth({ engine: o.engine, env: process.env, key: o.key }), version: VERSION, offline: local, afterCheck, portraits: portraitFiles, port, write, fix, prefs: { file: prefsFile(prefsDir(process.env)) } }), { base: base.port });
+    view = await startOnStablePort((port) => startViewer({ viewerDir, report, engine: o.engine, key: o.key, auth: engineAuth({ engine: o.engine, env: process.env, key: o.key }), version: VERSION, build: BUILD_LABEL, offline: local, afterCheck, portraits: portraitFiles, port, write, fix, prefs: { file: prefsFile(prefsDir(process.env)) } }), { base: base.port });
   } catch (e) {
     err(`crafthall: cannot start the web view (${e instanceof Error ? e.message : e})`);
     return null;
@@ -11168,7 +11272,7 @@ Web view: ${view.url}  (${r.offline ? "all checks, offline" : `engine ${o.engine
   return true;
 }
 async function runCheck(o) {
-  const viewerDir = o.open ? findViewer(dirname8(fileURLToPath2(import.meta.url))) : null;
+  const viewerDir = o.open ? findViewer(dirname9(fileURLToPath2(import.meta.url))) : null;
   if (o.open && !viewerDir) {
     err("crafthall: --open needs the built web view (a viewer folder next to this file), which a source run does not have. Use the npm package or the Claude Code plugin, or build it first with scripts/build.ts of the client. Nothing was checked.");
     return 2;
@@ -11187,8 +11291,8 @@ async function runCheck(o) {
     if (rerunArgs[i] === "--port") i++;
     else if (!["--open", "--no-browser"].includes(rerunArgs[i]) && !rerunArgs[i].startsWith("--port=")) viewArgs.push(rerunArgs[i]);
   }
-  const main2 = resolve12(process.argv[1] || "");
-  const fromPlugin = process.env.CLAUDE_PLUGIN_ROOT && main2 === resolve12(process.env.CLAUDE_PLUGIN_ROOT, "scripts", "crafthall.mjs") || /[\\/]plugin[\\/]scripts[\\/]crafthall\.mjs$/.test(main2);
+  const main2 = resolve13(process.argv[1] || "");
+  const fromPlugin = process.env.CLAUDE_PLUGIN_ROOT && main2 === resolve13(process.env.CLAUDE_PLUGIN_ROOT, "scripts", "crafthall.mjs") || /[\\/]plugin[\\/]scripts[\\/]crafthall\.mjs$/.test(main2);
   const viewRerun = [fromPlugin ? FIRST_RUN : self, ...viewArgs.map(shellArg)].join(" ");
   const interactive = !!process.stdin.isTTY && !o.json;
   const ask = async (q) => {
@@ -11223,14 +11327,14 @@ async function runCheck(o) {
 ${SIGN_IN_HINT}`);
   if (o.saveCheck) {
     const ruleKey = (result.rules || []).map((x) => [x.id, x.title, x.tier, x.category]).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
-    const rulesHash = createHash2("sha256").update(JSON.stringify(ruleKey)).digest("hex").slice(0, 16);
+    const rulesHash = createHash3("sha256").update(JSON.stringify(ruleKey)).digest("hex").slice(0, 16);
     const check2 = { repo: r.repoName, commit: r.commit, generatedAt: r.generatedAt, engineVersion: result.version, rulesHash, rulesBuild: result.rulesBuild, tier: result.tier, ...result.offline ? { offline: true } : {}, quality: result.quality, ...r.contextCost ? { contextCost: r.contextCost } : {}, ...result.ignored?.hints.length ? { ignoredIds: result.ignored.hints.map((h) => h.id) } : {} };
-    const target = resolve12(o.saveCheck);
+    const target = resolve13(o.saveCheck);
     try {
-      mkdirSync5(dirname8(target), { recursive: true });
-      writeFileSync9(target, JSON.stringify(check2, null, 2) + "\n");
+      mkdirSync6(dirname9(target), { recursive: true });
+      writeFileSync10(target, JSON.stringify(check2, null, 2) + "\n");
       if (!o.quiet && !o.json) out(`
-check saved: ${relative4(process.cwd(), target) || target}`);
+check saved: ${relative5(process.cwd(), target) || target}`);
     } catch (e) {
       err(`crafthall: cannot save the check to ${target} (${e instanceof Error ? e.message : e})`);
       code = 1;
@@ -11278,6 +11382,7 @@ async function main() {
   }
   if (o.cmd === "version") {
     out(`crafthall ${VERSION_LABEL}, engine ${engineUrl("", process.env)}`);
+    if (BUILD_LABEL) out(`built from ${BUILD_LABEL}`);
     return 0;
   }
   if (isUsageError(o)) {
