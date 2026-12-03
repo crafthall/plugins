@@ -3,7 +3,7 @@ description: Check this repository's Crafthall Canon offline – problems, then 
 argument-hint: "[<id>|--all] [--json]"
 allowed-tools: Bash(node:*), Bash(echo:*), Read, Grep, Glob
 ---
-<!-- Generated from Crafthall Canon 0.7.0 plugin/commands/check.md by the Crafthall build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Canon 0.8.0 plugin/commands/check.md by the Crafthall build: edit the source, not this copy. -->
 
 ## Crafthall Canon output
 

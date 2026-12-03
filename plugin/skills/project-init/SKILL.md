@@ -2,7 +2,7 @@
 name: project-init
 description: Start a repository as a Crafthall project (hub, agent rules, offline agents check, summary) – use only when the user asks to init, start or set up a Crafthall project or hub, never on your own.
 ---
-<!-- Generated from Crafthall Canon 0.7.0 plugin/skills/project-init/SKILL.md by the Crafthall build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Canon 0.8.0 plugin/skills/project-init/SKILL.md by the Crafthall build: edit the source, not this copy. -->
 
 # Start a project as a Crafthall project
 

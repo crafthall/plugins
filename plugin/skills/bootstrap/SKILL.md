@@ -2,7 +2,7 @@
 name: bootstrap
 description: Draft a product hub from an existing repository, every claim sourced or marked as a hypothesis – use only when the user asks to bootstrap or draft a hub, never on your own.
 ---
-<!-- Generated from Crafthall Canon 0.7.0 plugin/skills/bootstrap/SKILL.md by the Crafthall build: edit the source, not this copy. -->
+<!-- Generated from Crafthall Canon 0.8.0 plugin/skills/bootstrap/SKILL.md by the Crafthall build: edit the source, not this copy. -->
 
 # Bootstrap a product hub from a repository
 

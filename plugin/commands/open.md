@@ -17,7 +17,7 @@ ignore `--report`, `--open` and `--no-assistant` (the steps below handle them) a
 `.claude/agents/`, `.claude/skills/`, `CLAUDE.md` and shared docs on this machine and runs every check of this release
 here, offline: nothing is sent, there is no account, and the verdict line ends with `checked on this machine, nothing
 sent`. Three checks are off in this release and listed under **Not checked**. The same check is available as the MCP
-tool `check_agent_team` of this plugin. This command is invoked as `/crafthall:open`; use that name whenever you tell the
+tool `check_agents` of this plugin. This command is invoked as `/crafthall:open`; use that name whenever you tell the
 user to run it again.
 
 Exit code 3 means nothing was checked (no Claude Code agents, or another format) – say so and stop. Exit code 2 is a

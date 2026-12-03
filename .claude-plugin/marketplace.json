@@ -1,6 +1,6 @@
 {
   "name": "crafthall",
-  "description": "Crafthall checks your Claude Code agent team: verdict first, file and line for every hint. The free checks run on your machine.",
+  "description": "Crafthall checks your Claude Code agents: verdict first, file and line for every hint. The free checks run on your machine.",
   "owner": {
     "name": "Crafthall"
   },
@@ -8,20 +8,20 @@
     {
       "name": "crafthall",
       "source": "./plugin",
-      "description": "Is your Claude Code agent setup OK, and what should you fix first? /crafthall:open checks your agents, skills, CLAUDE.md, settings, hooks and .mcp.json, then shows a verdict and each hint with file, line and fix. All 23 checks run on this machine: nothing is sent, no account. Includes Crafthall Optimize and Canon.",
-      "version": "0.7.0"
+      "description": "Is your Claude Code agent setup OK, and what should you fix first? /crafthall:open checks your agents, skills, CLAUDE.md, settings, hooks and .mcp.json, then shows a verdict and each hint with file, line and fix. All 26 checks run on this machine: nothing is sent, no account. Includes Crafthall Optimize and Canon.",
+      "version": "0.8.0"
     },
     {
       "name": "crafthall-optimize",
       "source": "./optimize",
       "description": "Count your Claude Code token use, get ranked fixes to try (estimated, not measured), and measure one setup change with paired runs of your own fixtures.",
-      "version": "0.7.0"
+      "version": "0.8.0"
     },
     {
       "name": "crafthall-canon",
       "source": "./canon",
       "description": "One documentation folder per product (docs/crafthall/canon/<id>/): start it, draft it from the repository, keep it current in every change, and check it with /crafthall-canon:check – what is missing, stale or inconsistent. Runs on this machine: no network, no account, works without Crafthall.",
-      "version": "0.7.0"
+      "version": "0.8.0"
     }
   ]
 }

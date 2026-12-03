@@ -14,7 +14,7 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// ../../libs/crafthall-client/src/portraits.ts
+// ../../libs/crafthall-agent-groups-files/src/portraits.ts
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 function isInside(parent, child) {
@@ -90,7 +90,7 @@ function portraitEntries(label, found, dir) {
 }
 var DEFAULT_PORTRAITS_DIR, MAX_PORTRAIT_BYTES, PORTRAIT_TYPES, NAME, LABEL;
 var init_portraits = __esm({
-  "../../libs/crafthall-client/src/portraits.ts"() {
+  "../../libs/crafthall-agent-groups-files/src/portraits.ts"() {
     "use strict";
     DEFAULT_PORTRAITS_DIR = ".claude/portraits";
     MAX_PORTRAIT_BYTES = 2 * 1024 * 1024;
@@ -100,7 +100,7 @@ var init_portraits = __esm({
   }
 });
 
-// ../../libs/crafthall-agent-team/src/setup-files.ts
+// ../../libs/crafthall-agent-groups/src/setup-files.ts
 function setupKind(path) {
   if (path === SETTINGS_FILE || path === LOCAL_SETTINGS_FILE) return "settings";
   if (path === MCP_FILE) return "mcp";
@@ -281,7 +281,7 @@ function redactSnapshot(snapshot) {
 }
 var SETTINGS_FILE, LOCAL_SETTINGS_FILE, MCP_FILE, HOOK_SCRIPT_EXTENSIONS, HOOK_SCRIPT_RE, SETUP_INCLUDE, isSetupFile, JsonError, REDACTED, SECRET_OBJECT, SECRET_KEY, SECRET_IN_STRING, VARIABLE_ONLY, literal;
 var init_setup_files = __esm({
-  "../../libs/crafthall-agent-team/src/setup-files.ts"() {
+  "../../libs/crafthall-agent-groups/src/setup-files.ts"() {
     "use strict";
     SETTINGS_FILE = ".claude/settings.json";
     LOCAL_SETTINGS_FILE = ".claude/settings.local.json";
@@ -312,7 +312,7 @@ var init_setup_files = __esm({
   }
 });
 
-// ../../libs/crafthall-agent-team/src/index.ts
+// ../../libs/crafthall-agent-groups/src/agent-file.ts
 function leadEvidenceOf(id, description, file) {
   const m = LEAD_PHRASE_RE.exec(description);
   if (m) return { via: "description", phrase: m[0], file: file.path, line: frontmatterLine(file.text, "description") ?? 1 };
@@ -446,6 +446,39 @@ function clipAround(s, re, n = 220) {
 function isExplicitHandoff(line2, agentRe) {
   return line2.split(/(?<=[.!?;])\s+|\|/).some((clause) => agentRe.test(clause) && HANDOFF_VERB_RE.test(clause));
 }
+function isFolderDoc(file) {
+  const base = file.path.replace(/^.*\//, "").replace(/\.md$/i, "");
+  return /^[A-Z][A-Z0-9_-]*$/.test(base) && lines(file.text.replace(/^\uFEFF/, ""))[0]?.trim() !== "---";
+}
+function isAgentFile(file) {
+  return /(^|\/)\.claude\/agents\/(?:[^/]+\/)*[^/]+\.md$/.test(file.path) && !isFolderDoc(file);
+}
+function frontmatterLine(text2, key) {
+  const ls = lines(text2.replace(/^\uFEFF/, ""));
+  if (ls[0]?.trim() !== "---") return void 0;
+  const re = new RegExp(`^${escapeRe(key)}:`);
+  for (let i = 1; i < ls.length && ls[i].trim() !== "---"; i++) if (re.test(ls[i])) return i + 1;
+  return void 0;
+}
+var LEAD_PHRASE_RE, lines, firstSentence, clean, BOUNDARY_RE, isBoundaryLine, escapeRe, HANDOFF_VERB_RE;
+var init_agent_file = __esm({
+  "../../libs/crafthall-agent-groups/src/agent-file.ts"() {
+    "use strict";
+    LEAD_PHRASE_RE = /\bteam lead\b|\(the lead\)|\borchestrator\b/i;
+    lines = (text2) => text2.split(/\r?\n/);
+    firstSentence = (s) => {
+      const m = /^(.+?[.!?])(\s|$)/.exec(s);
+      return (m ? m[1] : s).replace(/\.$/, "").trim();
+    };
+    clean = (s) => s.replace(/\*\*|__|`/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/^\s*[-*+]\s+|^\s*\d+\.\s+/, "").trim();
+    BOUNDARY_RE = /\b(never|do not|don't|must not|not allowed|out of scope|no outreach|only the owner|does not|you do not)\b/i;
+    isBoundaryLine = (text2) => BOUNDARY_RE.test(text2.replace(/\([^()]*\)/g, ""));
+    escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    HANDOFF_VERB_RE = /\b(hand(s|ed)? (off|over|to)|handoff|pass(es)? (to|on)|send(s)? to|delegat|review(s|ed)? by|ask(s)?|borrow|after|before|goes to|reports? to|signs? off|veto|checks?)\b|→/i;
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/agent-roster.ts
 function mentionMatchers(agents) {
   return agents.map((a) => {
     const parts = [`\`${escapeRe(a.id)}\``, `(?<![\\w-])${escapeRe(a.id)}(?![\\w-])`];
@@ -476,14 +509,7 @@ function mentionCandidates(matchers) {
     return [...hit].sort((a, b) => a - b).map((i) => matchers[i]);
   };
 }
-function isFolderDoc(file) {
-  const base = file.path.replace(/^.*\//, "").replace(/\.md$/i, "");
-  return /^[A-Z][A-Z0-9_-]*$/.test(base) && lines(file.text.replace(/^\uFEFF/, ""))[0]?.trim() !== "---";
-}
-function isAgentFile(file) {
-  return /(^|\/)\.claude\/agents\/(?:[^/]+\/)*[^/]+\.md$/.test(file.path) && !isFolderDoc(file);
-}
-function buildAgentsModel(snapshot) {
+function buildAgentRoster(snapshot) {
   const agentFiles = snapshot.files.filter(isAgentFile).sort((a, b) => a.path.localeCompare(b.path));
   const agents = agentFiles.map(parseAgent);
   const byId = new Map(agents.map((a) => [a.id, a]));
@@ -515,31 +541,36 @@ ${i + 1}`);
 function agentsSummary(m) {
   return { agents: m.agents.length, handoffs: m.agents.reduce((n, a) => n + new Set(a.handoffs.map((h) => h.to)).size, 0) };
 }
+var init_agent_roster = __esm({
+  "../../libs/crafthall-agent-groups/src/agent-roster.ts"() {
+    "use strict";
+    init_agent_file();
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/check-report.ts
+var init_check_report = __esm({
+  "../../libs/crafthall-agent-groups/src/check-report.ts"() {
+    "use strict";
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/handoff-links.ts
+var init_handoff_links = __esm({
+  "../../libs/crafthall-agent-groups/src/handoff-links.ts"() {
+    "use strict";
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/scan-include.ts
 function matchInclude(path, include = DEFAULT_INCLUDE) {
   return include.some((g) => globRe(g).test(path));
 }
-function frontmatterLine(text2, key) {
-  const ls = lines(text2.replace(/^\uFEFF/, ""));
-  if (ls[0]?.trim() !== "---") return void 0;
-  const re = new RegExp(`^${escapeRe(key)}:`);
-  for (let i = 1; i < ls.length && ls[i].trim() !== "---"; i++) if (re.test(ls[i])) return i + 1;
-  return void 0;
-}
-var LEAD_PHRASE_RE, lines, firstSentence, clean, BOUNDARY_RE, isBoundaryLine, escapeRe, HANDOFF_VERB_RE, DEFAULT_INCLUDE, PROJECT_MEMORY_FILES, isProjectMemory, GLOB_RE, globRe;
-var init_src = __esm({
-  "../../libs/crafthall-agent-team/src/index.ts"() {
+var DEFAULT_INCLUDE, PROJECT_MEMORY_FILES, isProjectMemory, GLOB_RE, globRe;
+var init_scan_include = __esm({
+  "../../libs/crafthall-agent-groups/src/scan-include.ts"() {
     "use strict";
-    LEAD_PHRASE_RE = /\bteam lead\b|\(the lead\)|\borchestrator\b/i;
-    lines = (text2) => text2.split(/\r?\n/);
-    firstSentence = (s) => {
-      const m = /^(.+?[.!?])(\s|$)/.exec(s);
-      return (m ? m[1] : s).replace(/\.$/, "").trim();
-    };
-    clean = (s) => s.replace(/\*\*|__|`/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/^\s*[-*+]\s+|^\s*\d+\.\s+/, "").trim();
-    BOUNDARY_RE = /\b(never|do not|don't|must not|not allowed|out of scope|no outreach|only the owner|does not|you do not)\b/i;
-    isBoundaryLine = (text2) => BOUNDARY_RE.test(text2.replace(/\([^()]*\)/g, ""));
-    escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    HANDOFF_VERB_RE = /\b(hand(s|ed)? (off|over|to)|handoff|pass(es)? (to|on)|send(s)? to|delegat|review(s|ed)? by|ask(s)?|borrow|after|before|goes to|reports? to|signs? off|veto|checks?)\b|→/i;
+    init_agent_file();
     DEFAULT_INCLUDE = [
       // Claude Code scans .claude/agents/ recursively (code.claude.com/docs/en/sub-agents, #1328).
       ".claude/agents/**/*.md",
@@ -583,7 +614,325 @@ var init_src = __esm({
   }
 });
 
-// ../../libs/crafthall-client/src/paths.ts
+// ../../libs/crafthall-agent-groups/src/skill-usage.ts
+var init_skill_usage = __esm({
+  "../../libs/crafthall-agent-groups/src/skill-usage.ts"() {
+    "use strict";
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/group-problem.ts
+var GroupEditError;
+var init_group_problem = __esm({
+  "../../libs/crafthall-agent-groups/src/group-problem.ts"() {
+    "use strict";
+    GroupEditError = class extends Error {
+      code;
+      constructor(code, message) {
+        super(message);
+        this.code = code;
+        this.name = "GroupEditError";
+      }
+    };
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/agent-id.ts
+function agentId(value) {
+  if (!isAgentId(value)) throw new GroupEditError("bad-agent", `${JSON.stringify(value)} is not an agent id`);
+  return value;
+}
+var AGENT_ID_PATTERN, isAgentId;
+var init_agent_id = __esm({
+  "../../libs/crafthall-agent-groups/src/agent-id.ts"() {
+    "use strict";
+    init_group_problem();
+    AGENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+    isAgentId = (value) => typeof value === "string" && AGENT_ID_PATTERN.test(value);
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/group-color.ts
+function groupColor(value) {
+  if (!isGroupColor(value)) throw new GroupEditError("bad-color", `${JSON.stringify(value)} is not a group color: one of ${GROUP_COLORS.join(", ")}`);
+  return value;
+}
+var GROUP_COLORS, isGroupColor;
+var init_group_color = __esm({
+  "../../libs/crafthall-agent-groups/src/group-color.ts"() {
+    "use strict";
+    init_group_problem();
+    GROUP_COLORS = ["blue", "orange", "teal", "violet", "pink", "green", "amber", "slate"];
+    isGroupColor = (c) => typeof c === "string" && GROUP_COLORS.includes(c);
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/group-id.ts
+function groupId(value) {
+  if (!isGroupId(value)) throw new GroupEditError("bad-id", `${JSON.stringify(value)} is not a group id: lower-case letters, digits and dashes (at most 48)`);
+  return value;
+}
+function groupIdFrom(name, taken) {
+  const used = new Set(taken);
+  const base = slugOf(name) || FALLBACK_GROUP_ID;
+  if (!used.has(base)) return groupId(base);
+  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return groupId(`${base}-${n}`);
+}
+function slugOf(name) {
+  return name.normalize("NFKD").replace(COMBINING_MARKS, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, SLUG_MAX_LENGTH).replace(/-+$/, "");
+}
+var GROUP_ID_PATTERN, SLUG_MAX_LENGTH, FALLBACK_GROUP_ID, COMBINING_MARKS, isGroupId;
+var init_group_id = __esm({
+  "../../libs/crafthall-agent-groups/src/group-id.ts"() {
+    "use strict";
+    init_group_problem();
+    GROUP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,47}$/;
+    SLUG_MAX_LENGTH = 40;
+    FALLBACK_GROUP_ID = "group";
+    COMBINING_MARKS = /[\u0300-\u036f]/g;
+    isGroupId = (value) => typeof value === "string" && GROUP_ID_PATTERN.test(value);
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/group-name.ts
+function groupName(value) {
+  const name = value.trim();
+  if (!isGroupName(name)) throw new GroupEditError("bad-name", `${JSON.stringify(value)} is not a group name: 1-60 characters on one line, without \\ " or \``);
+  return name;
+}
+var GROUP_NAME_PATTERN, isGroupName, groupNameKey;
+var init_group_name = __esm({
+  "../../libs/crafthall-agent-groups/src/group-name.ts"() {
+    "use strict";
+    init_group_problem();
+    GROUP_NAME_PATTERN = /^[^\p{Cc}\\"`]{1,60}$/u;
+    isGroupName = (value) => typeof value === "string" && value === value.trim() && GROUP_NAME_PATTERN.test(value);
+    groupNameKey = (name) => name.toLowerCase();
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/agent-group.ts
+function agentGroup(input) {
+  const agents = [...new Set((input.agents ?? []).map(agentId))].sort();
+  if (agents.length > MAX_GROUP_AGENTS) throw new GroupEditError("too-many", `group ${input.id}: at most ${MAX_GROUP_AGENTS} agents`);
+  return { id: groupId(input.id), name: groupName(input.name), color: groupColor(input.color), agents };
+}
+var MAX_GROUP_AGENTS;
+var init_agent_group = __esm({
+  "../../libs/crafthall-agent-groups/src/agent-group.ts"() {
+    "use strict";
+    init_agent_id();
+    init_group_color();
+    init_group_id();
+    init_group_name();
+    init_group_problem();
+    MAX_GROUP_AGENTS = 500;
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/groups-file.ts
+var GROUPS_FILE, LEGACY_GROUPS_FILE, GROUPS_CLAIM;
+var init_groups_file = __esm({
+  "../../libs/crafthall-agent-groups/src/groups-file.ts"() {
+    "use strict";
+    GROUPS_FILE = "docs/crafthall/agents/groups.json";
+    LEGACY_GROUPS_FILE = "docs/crafthall/hq/groups.json";
+    GROUPS_CLAIM = "Crafthall changes your files only after you see the diff and confirm. Agent Groups edit only `docs/crafthall/agents/groups.json`; agent files are never changed.";
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/groups-document.ts
+function validateGroups(doc) {
+  if (!isRecord(doc)) return [{ code: "bad-shape", message: 'expected an object { "version": 1, "groups": [...] }' }];
+  const problems = [];
+  for (const k of Object.keys(doc)) if (!DOCUMENT_KEYS.includes(k)) problems.push({ code: "bad-shape", message: `unknown key "${k}"` });
+  if (doc.version !== GROUPS_VERSION) problems.push({ code: "bad-version", message: `version must be ${GROUPS_VERSION}${doc.version === void 0 ? "" : `, not ${JSON.stringify(doc.version)}`}` });
+  if (!Array.isArray(doc.groups)) return [...problems, { code: "bad-shape", message: '"groups" must be a list' }];
+  if (doc.groups.length > MAX_GROUPS) problems.push({ code: "too-many", message: `at most ${MAX_GROUPS} groups` });
+  const seen = { ids: /* @__PURE__ */ new Set(), names: /* @__PURE__ */ new Set(), groupOfAgent: /* @__PURE__ */ new Map() };
+  doc.groups.forEach((group2, index) => problems.push(...groupProblems(group2, index, seen)));
+  return problems;
+}
+function groupProblems(group2, index, seen) {
+  if (!isRecord(group2)) return [{ code: "bad-shape", message: `group ${index + 1} is not an object` }];
+  const id = typeof group2.id === "string" ? group2.id : void 0;
+  const where2 = { id, label: id ?? index + 1, at: id ? { groupId: id } : {} };
+  const problems = [];
+  for (const k of Object.keys(group2)) if (!GROUP_KEYS.includes(k)) problems.push({ code: "bad-shape", message: `group ${where2.label}: unknown key "${k}"`, ...where2.at });
+  problems.push(...idProblems(where2, index, seen), ...nameProblems(group2.name, where2, seen));
+  if (!isGroupColor(group2.color)) problems.push({ code: "bad-color", message: `group ${where2.label}: color must be one of ${GROUP_COLORS.join(", ")}`, ...where2.at });
+  if (!Array.isArray(group2.agents)) return [...problems, { code: "bad-shape", message: `group ${where2.label}: "agents" must be a list`, ...where2.at }];
+  return [...problems, ...agentProblems(group2.agents, where2, seen)];
+}
+function idProblems(where2, index, seen) {
+  if (!where2.id || !isGroupId(where2.id)) return [{ code: "bad-id", message: `group ${index + 1}: id must be lower-case letters, digits and dashes (at most 48)`, ...where2.at }];
+  if (seen.ids.has(where2.id)) return [{ code: "duplicate-id", message: `two groups have the id "${where2.id}"`, ...where2.at }];
+  seen.ids.add(where2.id);
+  return [];
+}
+function nameProblems(name, where2, seen) {
+  if (!isGroupName(name)) return [{ code: "bad-name", message: `group ${where2.label}: name must be 1-60 characters on one line, without \\ " or \``, ...where2.at }];
+  if (seen.names.has(groupNameKey(name))) return [{ code: "duplicate-name", message: `two groups are called "${name}"`, ...where2.at }];
+  seen.names.add(groupNameKey(name));
+  return [];
+}
+function agentProblems(agents, where2, seen) {
+  const problems = [];
+  if (agents.length > MAX_GROUP_AGENTS) problems.push({ code: "too-many", message: `group ${where2.label}: at most ${MAX_GROUP_AGENTS} agents`, ...where2.at });
+  const inThisGroup = /* @__PURE__ */ new Set();
+  for (const agent of agents) {
+    if (!isAgentId(agent)) {
+      problems.push({ code: "bad-agent", message: `group ${where2.label}: ${JSON.stringify(agent)} is not an agent id`, ...where2.at });
+      continue;
+    }
+    if (inThisGroup.has(agent) || !where2.id) continue;
+    inThisGroup.add(agent);
+    const owner = seen.groupOfAgent.get(agent);
+    if (owner === void 0) seen.groupOfAgent.set(agent, where2.id);
+    else problems.push({ code: "shared-agent", message: `${agent} is in two groups ("${owner}" and "${where2.id}"); an agent has one group`, groupId: where2.id, agentId: agent });
+  }
+  return problems;
+}
+function parseGroups(text2) {
+  let raw;
+  try {
+    raw = JSON.parse(text2.replace(BYTE_ORDER_MARK, ""));
+  } catch (e) {
+    return { doc: null, problems: [{ code: "bad-json", message: `${GROUPS_FILE} is not valid JSON (${e instanceof Error ? e.message : String(e)})` }] };
+  }
+  const problems = validateGroups(raw);
+  return problems.length ? { doc: null, problems } : { doc: normalizeGroups(raw), problems: [] };
+}
+function normalizeGroups(doc) {
+  return { version: GROUPS_VERSION, groups: doc.groups.map(agentGroup) };
+}
+function serializeGroups(doc) {
+  return `${JSON.stringify(checkedGroups(doc), null, 2)}
+`;
+}
+function checkedGroups(doc) {
+  const problem = validateGroups(doc)[0];
+  if (problem) throw new GroupEditError(problem.code, problem.message);
+  return normalizeGroups(doc);
+}
+function nextGroupColor(doc) {
+  const used = new Set(doc.groups.map((g) => g.color));
+  return GROUP_COLORS.find((c) => !used.has(c)) ?? GROUP_COLORS[doc.groups.length % GROUP_COLORS.length];
+}
+var GROUPS_VERSION, MAX_GROUPS, DOCUMENT_KEYS, GROUP_KEYS, BYTE_ORDER_MARK, emptyGroups, isRecord;
+var init_groups_document = __esm({
+  "../../libs/crafthall-agent-groups/src/groups-document.ts"() {
+    "use strict";
+    init_agent_group();
+    init_agent_id();
+    init_group_color();
+    init_group_id();
+    init_group_name();
+    init_group_problem();
+    init_groups_file();
+    GROUPS_VERSION = 1;
+    MAX_GROUPS = 50;
+    DOCUMENT_KEYS = ["version", "groups"];
+    GROUP_KEYS = ["id", "name", "color", "agents"];
+    BYTE_ORDER_MARK = /^\uFEFF/;
+    emptyGroups = () => ({ version: GROUPS_VERSION, groups: [] });
+    isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/group-edits.ts
+function createGroup(doc, o) {
+  const name = o.name.trim();
+  const id = o.id ?? groupIdFrom(name, doc.groups.map((g) => g.id));
+  const moving = new Set(o.agents ?? []);
+  const groups = doc.groups.map((g) => ({ ...g, agents: g.agents.filter((a) => !moving.has(a)) }));
+  return { doc: withGroups([...groups, { id, name, color: o.color ?? nextGroupColor(doc), agents: [...moving] }]), id };
+}
+function updateGroup(doc, id, o) {
+  groupOf(doc, id);
+  const change = { ...o.name !== void 0 ? { name: o.name.trim() } : {}, ...o.color !== void 0 ? { color: o.color } : {} };
+  return withGroups(doc.groups.map((g) => g.id === id ? { ...g, ...change } : g));
+}
+function deleteGroup(doc, id) {
+  groupOf(doc, id);
+  return withGroups(doc.groups.filter((g) => g.id !== id));
+}
+function assignAgents(doc, agents, to) {
+  if (to !== null) groupOf(doc, to);
+  const moving = new Set(agents);
+  const staying = (g) => g.agents.filter((a) => !moving.has(a));
+  return withGroups(doc.groups.map((g) => ({ ...g, agents: g.id === to ? [...staying(g), ...moving] : staying(g) })));
+}
+function moveGroup(doc, id, by) {
+  const i = doc.groups.findIndex((g) => g.id === id);
+  if (i < 0) throw new GroupEditError("unknown-group", `no group "${id}"`);
+  const j = i + by;
+  if (j < 0 || j >= doc.groups.length) return doc;
+  const groups = [...doc.groups];
+  [groups[i], groups[j]] = [groups[j], groups[i]];
+  return withGroups(groups);
+}
+var groupOf, withGroups;
+var init_group_edits = __esm({
+  "../../libs/crafthall-agent-groups/src/group-edits.ts"() {
+    "use strict";
+    init_group_id();
+    init_group_problem();
+    init_groups_document();
+    groupOf = (doc, id) => {
+      const group2 = doc.groups.find((g) => g.id === id);
+      if (!group2) throw new GroupEditError("unknown-group", `no group "${id}"`);
+      return group2;
+    };
+    withGroups = (groups) => checkedGroups({ version: GROUPS_VERSION, groups });
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/resolve.ts
+function resolveGroups(text2, agentIds) {
+  if (text2 === void 0) return { source: "none", path: GROUPS_FILE, groups: [], ungrouped: [...agentIds], problems: [], doc: null };
+  const { doc, problems } = parseGroups(text2);
+  if (!doc) return { source: "invalid", path: GROUPS_FILE, groups: [], ungrouped: [...agentIds], problems, doc: null };
+  const position = new Map(agentIds.map((id, i) => [id, i]));
+  const placed = /* @__PURE__ */ new Set();
+  const missingProblems = [];
+  const groups = doc.groups.map((g) => {
+    const present = g.agents.filter((a) => position.has(a)).sort((a, b) => position.get(a) - position.get(b));
+    const missing = g.agents.filter((a) => !position.has(a));
+    for (const a of present) placed.add(a);
+    for (const a of missing) missingProblems.push({ code: "missing-agent", message: `${GROUPS_FILE}: group "${g.name}" lists ${a}, but no agent file has that id`, groupId: g.id, agentId: a });
+    return { id: g.id, name: g.name, color: g.color, agentIds: present, missing };
+  });
+  return { source: "file", path: GROUPS_FILE, groups, ungrouped: agentIds.filter((a) => !placed.has(a)), problems: missingProblems, doc };
+}
+var init_resolve = __esm({
+  "../../libs/crafthall-agent-groups/src/resolve.ts"() {
+    "use strict";
+    init_groups_file();
+    init_groups_document();
+  }
+});
+
+// ../../libs/crafthall-agent-groups/src/index.ts
+var init_src = __esm({
+  "../../libs/crafthall-agent-groups/src/index.ts"() {
+    "use strict";
+    init_agent_file();
+    init_agent_roster();
+    init_check_report();
+    init_handoff_links();
+    init_scan_include();
+    init_skill_usage();
+    init_group_color();
+    init_group_edits();
+    init_group_problem();
+    init_groups_file();
+    init_groups_document();
+    init_resolve();
+  }
+});
+
+// ../../libs/crafthall-repo-scan/src/paths.ts
 function sendablePath(p) {
   return typeof p === "string" && p.length > 0 && p.length <= PATH_LENGTH && !p.includes("\\") && ![...p].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some((seg) => seg === ".." || seg === ".");
 }
@@ -650,14 +999,14 @@ function mentionedPaths(files, allPaths) {
 }
 var PATH_LENGTH, node;
 var init_paths = __esm({
-  "../../libs/crafthall-client/src/paths.ts"() {
+  "../../libs/crafthall-repo-scan/src/paths.ts"() {
     "use strict";
     PATH_LENGTH = 512;
     node = (path) => ({ children: /* @__PURE__ */ new Map(), byFirst: /* @__PURE__ */ new Map(), empty: false, rep: null, repOk: false, path });
   }
 });
 
-// ../../libs/crafthall-client/src/collect.ts
+// ../../libs/crafthall-repo-scan/src/collect.ts
 import { execFileSync } from "node:child_process";
 import { existsSync as existsSync2, readdirSync as readdirSync2, readFileSync as readFileSync3, statSync as statSync2 } from "node:fs";
 import { join as join2, relative as relative3, sep as sep3 } from "node:path";
@@ -762,7 +1111,7 @@ function collectRepo(repo, { include = DEFAULT_INCLUDE, warn = (m) => console.wa
 }
 var MAX_FILE_BYTES, MAX_FILES, NAMED_PATH_RE, SUFFIX_CANDIDATES;
 var init_collect = __esm({
-  "../../libs/crafthall-client/src/collect.ts"() {
+  "../../libs/crafthall-repo-scan/src/collect.ts"() {
     "use strict";
     init_src();
     init_setup_files();
@@ -774,7 +1123,7 @@ var init_collect = __esm({
   }
 });
 
-// ../../libs/crafthall-agent-team/src/identity-patch.ts
+// ../../libs/crafthall-agent-groups/src/identity-patch.ts
 function checkIdentityValue(key, value) {
   if (!WRITABLE_FRONTMATTER_KEYS.includes(key)) {
     throw new IdentityPatchError("not-writable-key", `Crafthall can change only ${WRITABLE_FRONTMATTER_KEYS.join(" and ")} in an agent file, not "${key}"`);
@@ -926,7 +1275,7 @@ function unifiedDiff(path, before, after) {
 }
 var WRITABLE_FRONTMATTER_KEYS, WRITE_CLAIM, IdentityPatchError, LABEL_RE, joinLines, RESERVED, NAME_LINE_RE;
 var init_identity_patch = __esm({
-  "../../libs/crafthall-agent-team/src/identity-patch.ts"() {
+  "../../libs/crafthall-agent-groups/src/identity-patch.ts"() {
     "use strict";
     WRITABLE_FRONTMATTER_KEYS = ["persona"];
     WRITE_CLAIM = 'Crafthall changes your files only after you see the diff and confirm. It edits only the `persona:` frontmatter key and, only if you tick it, the "Your name is" line of the body.';
@@ -946,7 +1295,7 @@ var init_identity_patch = __esm({
   }
 });
 
-// ../../libs/crafthall-client/src/identity-write.ts
+// ../../libs/crafthall-agent-groups-files/src/identity-write.ts
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync as existsSync3, lstatSync as lstatSync2, readFileSync as readFileSync4, realpathSync as realpathSync2, renameSync, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { dirname as dirname2, isAbsolute as isAbsolute3, join as join4, normalize, resolve as resolve3, sep as sep4 } from "node:path";
@@ -1003,7 +1352,7 @@ function planIdentity(repo, req) {
   const root = realpathSync2(resolve3(repo));
   const byFile = /* @__PURE__ */ new Map();
   if (agents.length) {
-    const model = buildAgentsModel(collectRepo(root, { warn: () => void 0 }).snapshot);
+    const model = buildAgentRoster(collectRepo(root, { warn: () => void 0 }).snapshot);
     for (const a of agents) {
       const agent = model.agents.find((x) => x.id === a.id);
       if (!agent) throw new WriteRefused("unknown-agent", `no agent "${a.id}" in this repo`);
@@ -1056,7 +1405,7 @@ function applyIdentity(repo, req) {
 }
 var COMMIT_FIRST, WriteRefused, sha256, sessionToken, AGENT_KEYS;
 var init_identity_write = __esm({
-  "../../libs/crafthall-client/src/identity-write.ts"() {
+  "../../libs/crafthall-agent-groups-files/src/identity-write.ts"() {
     "use strict";
     init_src();
     init_identity_patch();
@@ -1920,7 +2269,7 @@ function verdictText(code, ratio, ci, pairedRuns, status, stop, metric) {
   const tokens2 = metric === "tokens";
   const measured = `measured on ${pairedRuns} runs of your fixtures${status === "incomplete" ? stop === "interrupted" ? ", incomplete \u2013 interrupted" : ", incomplete" : ""}`;
   if (ratio === null) return `Not enough evidence: no fixture has a counted run in both arms (${measured}).`;
-  if (ci === null) return `Not enough evidence: at least 2 counted runs per arm in every fixture are needed for an interval; ${metricWord(metric)} ratio ${fmt(ratio)} (${measured}).`;
+  if (ci === null) return `Not enough evidence: at least 2 counted runs per arm in every fixture are needed for an interval; ${metricWord(metric)} ratio ${fmt2(ratio)} (${measured}).`;
   const shown = printedCi(ci);
   const body = `${ratioText(ratio, ci, metric)}, ${measured}`;
   const inTokens = tokens2 ? " in token use" : "";
@@ -1993,7 +2342,7 @@ function recordLabels(record, billing) {
   if (record.labels) return withModelChange(record.labels, models);
   return costLabels(record.auth, billing === "unset" ? null : billing, models);
 }
-var recordMetric, runValue, TOKEN_COMPONENTS, COMPARE_DEFAULTS, pct, usd, TOKEN_METRIC_LINE, PRINT_DECIMALS, round, printedCi, STRENGTH, printedVerdictCode, fmt, metricWord, ratioText, countedRuns;
+var recordMetric, runValue, TOKEN_COMPONENTS, COMPARE_DEFAULTS, pct, usd, TOKEN_METRIC_LINE, PRINT_DECIMALS, round, printedCi, STRENGTH, printedVerdictCode, fmt2, metricWord, ratioText, countedRuns;
 var init_compare = __esm({
   "../../libs/crafthall-optimize-engine/src/compare.ts"() {
     "use strict";
@@ -2020,9 +2369,9 @@ var init_compare = __esm({
       const shown = verdictCode(ratio === null ? null : round(ratio), printedCi(ci));
       return STRENGTH[shown] < STRENGTH[raw] ? shown : raw;
     };
-    fmt = (x) => x.toFixed(PRINT_DECIMALS);
+    fmt2 = (x) => x.toFixed(PRINT_DECIMALS);
     metricWord = (metric) => metric === "tokens" ? "token" : "cost";
-    ratioText = (ratio, ci, metric) => `${metricWord(metric)} ratio ${fmt(ratio)} (95% CI ${fmt(ci[0])}\u2013${fmt(ci[1])})`;
+    ratioText = (ratio, ci, metric) => `${metricWord(metric)} ratio ${fmt2(ratio)} (95% CI ${fmt2(ci[0])}\u2013${fmt2(ci[1])})`;
     countedRuns = (tasks) => tasks.reduce((s, t) => s + t.baseline.length + t.changed.length, 0);
   }
 });
@@ -4318,17 +4667,17 @@ function buildProduct(id, src, { plans = [], render = (md) => md, rules: rulesHo
   if (meta.status && !PRODUCT_STATUSES.includes(meta.status))
     findings.push({ kind: "inconsistent", area: "overview", text: `README status \u201C${meta.status}\u201D is not one of ${PRODUCT_STATUSES.join(", ")}.`, file: readmeFile });
   const page = (text2, f, sourceLabel) => text2 ? { html: render(parseDoc(text2).body.replace(/^#\s+.+$/m, ""), f), source: f, sourceLabel } : null;
-  const pages = (list2, sourceLabel) => list2?.length ? {
-    html: list2.map(({ file: f, text: text2 }) => {
+  const pages = (list3, sourceLabel) => list3?.length ? {
+    html: list3.map(({ file: f, text: text2 }) => {
       const d = parseDoc(text2);
       return `<h2>${escapeHtml(titleOf(d.body, f))}</h2>${render(d.body.replace(/^#\s+.+$/m, ""), f)}`;
     }).join("\n"),
-    source: list2[0].file,
+    source: list3[0].file,
     sourceLabel
   } : null;
   const features = (src.features || []).map(({ file: f, text: text2 }) => {
     const d = parseDoc(text2);
-    const slug = slugOf(f.split("/").pop());
+    const slug = slugOf2(f.split("/").pop());
     const statusRaw = d.meta.status == null ? "" : String(d.meta.status);
     return {
       slug,
@@ -4473,7 +4822,7 @@ function buildProduct(id, src, { plans = [], render = (md) => md, rules: rulesHo
     findings.push({ kind: "stale", area: "overview", text: "Product README is still a draft (draft: true) \u2013 confirm the content and remove draft: true.", file: readmeFile });
   for (const { file: f, text: text2 } of src.features || []) {
     if (isDraftFlag(parseDoc(text2).meta.draft))
-      findings.push({ kind: "stale", area: "catalog", text: `Feature \u201C${slugOf(f.split("/").pop())}\u201D is still a draft (draft: true) \u2013 confirm the content and remove draft: true.`, file: f });
+      findings.push({ kind: "stale", area: "catalog", text: `Feature \u201C${slugOf2(f.split("/").pop())}\u201D is still a draft (draft: true) \u2013 confirm the content and remove draft: true.`, file: f });
   }
   const rules = src.ruleTexts && rulesHook ? rulesHook(src.ruleTexts, src.dir) : null;
   for (const e of rules?.errors || [])
@@ -4514,7 +4863,7 @@ function buildProduct(id, src, { plans = [], render = (md) => md, rules: rulesHo
 }
 function readHubProduct(source, dir, { ruleFiles } = {}) {
   const p = (k) => joinPath(dir, HUB_PATHS[k]);
-  const list2 = (d, skip = []) => (source.isDir(d) ? source.list(d).filter((f) => f.endsWith(".md") && !skip.includes(f)).sort() : []).map((f) => ({ file: joinPath(d, f), text: source.read(joinPath(d, f)) }));
+  const list3 = (d, skip = []) => (source.isDir(d) ? source.list(d).filter((f) => f.endsWith(".md") && !skip.includes(f)).sort() : []).map((f) => ({ file: joinPath(d, f), text: source.read(joinPath(d, f)) }));
   const readme = source.read(joinPath(dir, "README.md"));
   if (readme == null)
     throw new Error(`${dir}/README.md does not exist`);
@@ -4530,15 +4879,15 @@ function readHubProduct(source, dir, { ruleFiles } = {}) {
     brand: source.read(p("brand")),
     roadmap: source.read(p("roadmap")),
     experiments: source.read(p("experiments")),
-    releases: list2(p("releases")),
+    releases: list3(p("releases")),
     featuresIndex: source.read(p("featuresIndex")),
-    features: list2(p("features"), ["README.md", "candidates.md"]),
+    features: list3(p("features"), ["README.md", "candidates.md"]),
     candidates: source.read(p("candidates")),
     architecture: source.read(p("architecture")),
     components: source.read(p("components")),
     stack: source.read(p("stack")),
-    adrs: list2(p("decisions"), ["README.md"]),
-    technical: list2(p("technical")),
+    adrs: list3(p("decisions"), ["README.md"]),
+    technical: list3(p("technical")),
     workflow: Object.fromEntries(WORKFLOW_PAGES.map((k) => [k, source.read(joinPath(dir, HUB_PATHS.workflow, `${k}.md`))])),
     ...ruleFiles ? { ruleTexts: Object.fromEntries(Object.entries(ruleFiles).map(([k, f]) => [k, source.read(joinPath(dir, f))])) } : {}
   };
@@ -4560,14 +4909,14 @@ function loadProductDocs(source, { hubDir = resolveHubDir((p) => source.isDir(p)
   }
   return { products, errors };
 }
-var norm, slugOf, asList, asNums, firstLine, titleOf, str2, escapeHtml, findSection, README_SECTIONS, cellText, isFeatureStatus, hasResult;
+var norm, slugOf2, asList, asNums, firstLine, titleOf, str2, escapeHtml, findSection, README_SECTIONS, cellText, isFeatureStatus, hasResult;
 var init_readers = __esm({
   "../../node_modules/@crafthall/canon/dist/readers.js"() {
     init_front_matter();
     init_model();
     init_source();
     norm = (s) => String(s || "").toLowerCase().replace(/^\d+[a-z]?[.)]?\s*/, "").trim();
-    slugOf = (f) => f.replace(/\.md$/, "");
+    slugOf2 = (f) => f.replace(/\.md$/, "");
     asList = (v) => Array.isArray(v) ? v : v == null || v === "" ? [] : [v];
     asNums = (v) => asList(v).map(Number).filter(Number.isFinite);
     firstLine = (text2) => (String(text2 || "").match(/^\s*>\s*(.+)$/m) || [])[1]?.trim() || null;
@@ -5212,14 +5561,14 @@ var init_init_node = __esm({
 });
 
 // ../../node_modules/@crafthall/canon/dist/node.js
-import { existsSync as existsSync12, mkdirSync as mkdirSync5, readdirSync as readdirSync5, readFileSync as readFileSync12, rmdirSync, statSync as statSync9, writeFileSync as writeFileSync8 } from "node:fs";
+import { existsSync as existsSync13, mkdirSync as mkdirSync5, readdirSync as readdirSync5, readFileSync as readFileSync12, rmdirSync, statSync as statSync10, writeFileSync as writeFileSync8 } from "node:fs";
 import { dirname as dirname6, join as join12 } from "node:path";
 import { fileURLToPath } from "node:url";
 function nodeSource(root) {
   const abs = (p) => join12(root, ...p.split("/").filter(Boolean));
-  const isDir2 = (p) => existsSync12(abs(p)) && statSync9(abs(p)).isDirectory();
+  const isDir2 = (p) => existsSync13(abs(p)) && statSync10(abs(p)).isDirectory();
   return {
-    read: (p) => existsSync12(abs(p)) && statSync9(abs(p)).isFile() ? readFileSync12(abs(p), "utf8") : null,
+    read: (p) => existsSync13(abs(p)) && statSync10(abs(p)).isFile() ? readFileSync12(abs(p), "utf8") : null,
     list: (p) => isDir2(p) ? readdirSync5(abs(p)) : [],
     isDir: isDir2
   };
@@ -5239,12 +5588,12 @@ __export(product_hub_exports, {
   canonOn: () => canonOn,
   productHubCheck: () => productHubCheck
 });
-import { statSync as statSync10 } from "node:fs";
+import { statSync as statSync11 } from "node:fs";
 import { join as join13 } from "node:path";
 function canonOn(root) {
   return [HUB_DIR, LEGACY_HUB_DIR].some((d) => {
     try {
-      return statSync10(join13(root, d)).isDirectory();
+      return statSync11(join13(root, d)).isDirectory();
     } catch {
       return false;
     }
@@ -5268,7 +5617,7 @@ var init_product_hub = __esm({
   }
 });
 
-// ../../libs/crafthall-agent-team/src/upkeep.ts
+// ../../libs/crafthall-agent-groups/src/upkeep.ts
 function newHubReadme(state) {
   return `---
 ${UPKEEP_KEY}: ${state}
@@ -5282,7 +5631,7 @@ function patchUpkeep(text2, state) {
 }
 var UPKEEP_KEY, UPKEEP_STATES2, UPKEEP_CLAIM, NEW_README_LINE;
 var init_upkeep = __esm({
-  "../../libs/crafthall-agent-team/src/upkeep.ts"() {
+  "../../libs/crafthall-agent-groups/src/upkeep.ts"() {
     "use strict";
     init_identity_patch();
     UPKEEP_KEY = "upkeep";
@@ -5303,7 +5652,7 @@ __export(canon_upkeep_exports, {
   upkeepOf: () => upkeepOf
 });
 import { randomBytes as randomBytes6 } from "node:crypto";
-import { existsSync as existsSync13, readFileSync as readFileSync13, realpathSync as realpathSync7, renameSync as renameSync7, statSync as statSync11, writeFileSync as writeFileSync9 } from "node:fs";
+import { existsSync as existsSync14, readFileSync as readFileSync13, realpathSync as realpathSync7, renameSync as renameSync7, statSync as statSync12, writeFileSync as writeFileSync9 } from "node:fs";
 import { dirname as dirname7, join as join14, resolve as resolve11, sep as sep9 } from "node:path";
 function hubReadme(root) {
   const dir = [HUB_DIR, LEGACY_HUB_DIR].find((d) => isDir(join14(root, d)));
@@ -5323,7 +5672,7 @@ function readUpkeep(repo) {
     const rel = hubReadme(root);
     if (!rel) return null;
     const file = safeTarget(root, rel);
-    return existsSync13(file) ? upkeepOf(readFileSync13(file, "utf8"), rel) : { upkeep: "active" };
+    return existsSync14(file) ? upkeepOf(readFileSync13(file, "utf8"), rel) : { upkeep: "active" };
   } catch (e) {
     return { upkeep: "active", upkeepWarning: `The hub README cannot be read: ${e instanceof Error ? e.message : String(e)}` };
   }
@@ -5341,7 +5690,7 @@ function planUpkeep(repo, req) {
   const rel = hubReadme(root);
   if (!rel) throw new WriteRefused("no-hub", `Canon is off in this repository: there is no ${HUB_DIR}/ folder, so there is no upkeep to change.`);
   const file = safeTarget(root, rel);
-  const exists = existsSync13(file);
+  const exists = existsSync14(file);
   const before = exists ? readFileSync13(file, "utf8") : "";
   if (!exists && upkeep === "active") throw new WriteRefused("nothing", `nothing to change: ${rel} does not exist, so upkeep is already on`);
   let after;
@@ -5372,7 +5721,7 @@ function applyUpkeep(repo, req) {
   if (Object.keys(hashes).join("\n") !== c.path || hashes[c.path] !== c.hash) throw new WriteRefused("stale", `${c.path} changed since the preview \u2013 preview again`);
   const root = realpathSync7(resolve11(repo));
   const file = safeTarget(root, c.path);
-  const mode = existsSync13(file) ? statSync11(file).mode : 420;
+  const mode = existsSync14(file) ? statSync12(file).mode : 420;
   const tmp = `${dirname7(file)}${sep9}.README.md.crafthall-${randomBytes6(4).toString("hex")}.tmp`;
   writeFileSync9(tmp, c.after, { mode, flag: "wx" });
   renameSync7(tmp, file);
@@ -5388,7 +5737,7 @@ var init_canon_upkeep = __esm({
     init_identity_write();
     isDir = (p) => {
       try {
-        return statSync11(p).isDirectory();
+        return statSync12(p).isDirectory();
       } catch {
         return false;
       }
@@ -5408,7 +5757,7 @@ __export(canon_init_exports, {
   toProductId: () => toProductId
 });
 import { spawnSync as spawnSync3 } from "node:child_process";
-import { existsSync as existsSync14, readFileSync as readFileSync14 } from "node:fs";
+import { existsSync as existsSync15, readFileSync as readFileSync14 } from "node:fs";
 import { basename as basename3, dirname as dirname8, join as join15 } from "node:path";
 function toProductId(s) {
   const id = s.replace(/^@[^/]+\//, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/^[0-9-]+/, "");
@@ -5486,7 +5835,7 @@ var init_canon_init = __esm({
     toDisplayName = (id) => id.split("-").map((w) => w ? w[0].toUpperCase() + w.slice(1) : w).join(" ");
     hubCli = (bundle) => {
       const p = join15(dirname8(bundle), "hub.mjs");
-      return existsSync14(p) && existsSync14(join15(dirname8(bundle), "..", "template", "README.md")) ? p : null;
+      return existsSync15(p) && existsSync15(join15(dirname8(bundle), "..", "template", "README.md")) ? p : null;
     };
     previewCanonInit = (o) => runInit(o, true);
     applyCanonInit = (o) => runInit(o, false);
@@ -5495,19 +5844,19 @@ var init_canon_init = __esm({
 
 // src/cli.ts
 import { createHash as createHash3 } from "node:crypto";
-import { appendFileSync, existsSync as existsSync16, mkdirSync as mkdirSync6, readFileSync as readFileSync16, writeFileSync as writeFileSync10 } from "node:fs";
+import { appendFileSync, existsSync as existsSync17, mkdirSync as mkdirSync6, readFileSync as readFileSync16, writeFileSync as writeFileSync10 } from "node:fs";
 import { basename as basename4, dirname as dirname9, relative as relative5, resolve as resolve13 } from "node:path";
 import { createInterface as createInterface2 } from "node:readline/promises";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
-// ../../libs/crafthall-client/src/brand.ts
+// ../../libs/crafthall-brand/src/brand.ts
 var PRODUCT_NAME = "Crafthall";
 var PLUGIN = "crafthall";
 var COMMAND = "open";
 var FIRST_RUN = `/${PLUGIN}:${COMMAND}`;
 var CLI_BIN = "crafthall";
 
-// ../../libs/crafthall-client/src/compare.ts
+// ../../libs/crafthall-check/src/compare.ts
 var isString = (x) => typeof x === "string";
 var evidenceList = (f) => Array.isArray(f.evidence) ? f.evidence : [];
 var evidenceLines = (f) => evidenceList(f).map((e) => `${e.file}:${e.line}`);
@@ -5575,10 +5924,10 @@ function compareChecks(before, after) {
   const byId = (same, exact) => {
     for (const f of sortedBefore) {
       if (matched2.has(f)) continue;
-      const list2 = afterById.get(f.id);
-      const i = list2 ? list2.findIndex((g2) => same(f, g2)) : -1;
-      if (!list2 || i < 0) continue;
-      const g = list2.splice(i, 1)[0];
+      const list3 = afterById.get(f.id);
+      const i = list3 ? list3.findIndex((g2) => same(f, g2)) : -1;
+      if (!list3 || i < 0) continue;
+      const g = list3.splice(i, 1)[0];
       matched2.add(f);
       if (exact) unchanged.push(g);
       else moved.push({ before: f, after: g, reason: "lines" });
@@ -5597,8 +5946,8 @@ function compareChecks(before, after) {
   }
   const fixed = [];
   for (const f of [...restBefore].sort(order)) {
-    const list2 = pool.get(looseKey(f));
-    if (list2 && list2.length) moved.push({ before: f, after: list2.shift(), reason: "id" });
+    const list3 = pool.get(looseKey(f));
+    if (list3 && list3.length) moved.push({ before: f, after: list3.shift(), reason: "id" });
     else fixed.push(f);
   }
   const added = [...pool.values()].flat();
@@ -5653,10 +6002,10 @@ function formatText(r, opts = {}) {
   out2.push(`  health: ${r.health.before ?? "?"} \u2192 ${r.health.after ?? "?"}/100`);
   for (const w of c.warnings) out2.push(`  note: ${w}`);
   if (opts.contextLines?.length) out2.push("", ...opts.contextLines);
-  const section = (title, items, fmt2) => {
+  const section = (title, items, fmt3) => {
     out2.push("", `${title} (${items.length})`);
     if (!items.length) out2.push("  none");
-    for (const it of items) out2.push(fmt2(it));
+    for (const it of items) out2.push(fmt3(it));
   };
   section("Fixed", r.fixed, line);
   section("New", r.new, line);
@@ -5666,7 +6015,7 @@ function formatText(r, opts = {}) {
   return out2.join("\n") + "\n";
 }
 
-// ../../libs/crafthall-client/src/pr-report.ts
+// ../../libs/crafthall-check/src/pr-report.ts
 var CHECKED = [0, 1];
 var NOTHING_CHECKED = 3;
 var MAX_TEXT = 80;
@@ -5791,23 +6140,23 @@ var forwardFromView = async () => ({ status: 404, body: JSON.stringify({ error: 
 var USAGE = "";
 var MCP_TOOL_DESCRIPTION = "Checks the Claude Code agents of this workspace (.claude/agents/ with subfolders, .claude/skills/, CLAUDE.md, shared docs) on this machine: every check of this release (definition errors, conflicting directives, broken handoffs, boundaries, verification) runs locally, nothing is sent, no account. Returns the verdict line first, then the top hints with file:line and a fix.";
 var MCP_CONSENT_ARG = {};
-var mcpInstructions = () => "Crafthall checks the Claude Code agents of this workspace on this machine: every check runs locally, nothing is sent, no account. Use check_agent_team (slash command /crafthall:open); show its first line (the verdict) as printed, then the top hints with file:line.";
+var mcpInstructions = () => "Crafthall checks the Claude Code agents of this workspace on this machine: every check runs locally, nothing is sent, no account. Use check_agents (slash command /crafthall:open); show its first line (the verdict) as printed, then the top hints with file:line.";
 
-// ../../libs/crafthall-client/src/capabilities.ts
+// ../../libs/crafthall-check/src/capabilities.ts
 var ALL = Object.freeze({ ruleTiers: Object.freeze(["free", "pro"]), gapCheck: true, bench: true });
 var TIER_CAPABILITIES = Object.freeze({ free: ALL, pro: ALL });
 function capabilitiesOf(tier = "free") {
   return tier === "pro" ? TIER_CAPABILITIES.pro : TIER_CAPABILITIES.free;
 }
-var DISABLED_RULES = Object.freeze(["overlapping-roles", "vague-trigger"]);
+var DISABLED_RULES = Object.freeze(["overlapping-roles", "vague-trigger", "skill-vague-trigger"]);
 var DISABLED_REASON = "off in this release (low precision in testing)";
 
-// ../../libs/crafthall-client/src/verdict.ts
+// ../../libs/crafthall-check/src/verdict.ts
 init_setup_files();
 init_src();
 var TOP_HINTS = 5;
-var CATEGORY_RANK = { "Conflicting directives": 1, "Cross-group conflict": 2, "Cross-team conflict": 2, "Broken handoff": 2, Boundaries: 2, Verification: 2.5, "Overlapping roles": 3 };
-var MULTI_AGENT_CATEGORIES = /* @__PURE__ */ new Set(["Cross-group conflict", "Cross-team conflict", "Overlapping roles", "Broken handoff"]);
+var CATEGORY_RANK = { "Conflicting directives": 1, "Cross-group conflict": 2, "Broken handoff": 2, Boundaries: 2, Verification: 2.5, "Overlapping roles": 3 };
+var MULTI_AGENT_CATEGORIES = /* @__PURE__ */ new Set(["Cross-group conflict", "Overlapping roles", "Broken handoff"]);
 var plural2 = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 function counts(quality) {
   const s = quality.summary.bySeverity;
@@ -5961,15 +6310,15 @@ function namesSummary(names) {
   if (!names || names.count < 1) return null;
   const shown = names.suggested.slice(0, NAMES_SHOWN);
   const more = names.suggested.length - shown.length;
-  const list2 = shown.join(", ") + (more > 0 ? `, + ${more} more` : "");
-  return `${names.count === 1 ? "1 agent has" : `${names.count} agents have`} no persona (suggested: ${list2})`;
+  const list3 = shown.join(", ") + (more > 0 ? `, + ${more} more` : "");
+  return `${names.count === 1 ? "1 agent has" : `${names.count} agents have`} no persona (suggested: ${list3})`;
 }
 function namesLine(names, { command = `${CLI_BIN} --open` } = {}) {
   const summary2 = namesSummary(names);
   return summary2 && names ? `Names: ${summary2} \u2013 ${command} \u2192 Directory \u2192 Name ${plural2(names.count, "unnamed agent")}` : null;
 }
 
-// ../../libs/crafthall-client/src/badge.ts
+// ../../libs/crafthall-check/src/badge.ts
 var BADGE_DEFAULT_PATH = ".github/crafthall.svg";
 var BADGE_COLORS = { ok: "#4c1", hints: "#dfb317", high: "#e05d44" };
 var LABEL_COLOR = "#555";
@@ -6031,7 +6380,9 @@ var PUBLIC_USAGE = `Usage:
                                    (used by the GitHub Actions example, plugin/examples/github-actions/)
   crafthall set <agent-id> persona=<name>   change an agent's display name after a diff and a
                                    confirm (agent ids are never renamed; details: crafthall set --help)
-  crafthall mcp                       stdio MCP server with the tool check_agent_team (used by the Claude Code plugin)
+  crafthall groups list | add | rename | color | move | up | down | delete   edit the saved Agent Groups
+                                   after a diff and a confirm (details: crafthall groups --help)
+  crafthall mcp                       stdio MCP server with the tool check_agents (used by the Claude Code plugin)
   crafthall doctor [--json]          check the prerequisites (Node.js 20+, Git, Claude Code for the plugin) and
                                    print a fix for each one that is missing
   crafthall --help | --version
@@ -6108,9 +6459,9 @@ function parseArgs(argv, env = {}) {
     else if (a === "--no-open") o.noOpen = true;
     else if (a === "--badge") {
       const next = argv[i + 1];
-      const isFile = !!next && !next.startsWith("-") && /\.svg$/i.test(next);
-      o.badge = isFile ? next : BADGE_DEFAULT_PATH;
-      if (isFile) i++;
+      const isFile2 = !!next && !next.startsWith("-") && /\.svg$/i.test(next);
+      o.badge = isFile2 ? next : BADGE_DEFAULT_PATH;
+      if (isFile2) i++;
     } else if (a.startsWith("--badge=")) {
       o.badge = a.slice("--badge=".length);
       if (!o.badge) return { cmd: "check", error: "--badge= needs a file" };
@@ -6181,7 +6532,7 @@ init_src();
 import { existsSync as existsSync7, statSync as statSync6 } from "node:fs";
 import { basename, resolve as resolve7 } from "node:path";
 
-// ../../libs/crafthall-agent-team/src/names.ts
+// ../../libs/crafthall-agent-groups/src/names.ts
 var ROLE_TYPES = [
   [/lead|coordinat|manager|owner|planner|orchestr/i, "lead"],
   [/research|radar|scout|analy[sz]|opportunit/i, "research"],
@@ -6262,7 +6613,7 @@ function missingNames(agents) {
 // src/check.ts
 init_collect();
 
-// ../../libs/crafthall-client/src/repo-facts.ts
+// ../../libs/crafthall-repo-scan/src/repo-facts.ts
 import { closeSync, openSync, readSync } from "node:fs";
 import { join as join3 } from "node:path";
 var MAX_SWIFT_READ = 20;
@@ -6300,136 +6651,16 @@ function repoFacts(repo, paths) {
   };
 }
 
-// ../../libs/crafthall-client/src/groups-write.ts
+// ../../libs/crafthall-agent-groups-files/src/groups-write.ts
 init_src();
-import { randomBytes as randomBytes2 } from "node:crypto";
-import { existsSync as existsSync4, lstatSync as lstatSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync5, realpathSync as realpathSync3, renameSync as renameSync2, statSync as statSync4, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
-import { dirname as dirname3, join as join5, resolve as resolve4, sep as sep5 } from "node:path";
-
-// ../../libs/crafthall-agent-groups/src/agent-id.ts
-var AGENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-var isAgentId = (value) => typeof value === "string" && AGENT_ID_PATTERN.test(value);
-
-// ../../libs/crafthall-agent-groups/src/group-color.ts
-var GROUP_COLORS = ["blue", "orange", "teal", "violet", "pink", "green", "amber", "slate"];
-var isGroupColor = (c) => typeof c === "string" && GROUP_COLORS.includes(c);
-
-// ../../libs/crafthall-agent-groups/src/group-id.ts
-var GROUP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,47}$/;
-var isGroupId = (value) => typeof value === "string" && GROUP_ID_PATTERN.test(value);
-
-// ../../libs/crafthall-agent-groups/src/group-name.ts
-var GROUP_NAME_PATTERN = /^[^\p{Cc}\\"`]{1,60}$/u;
-var isGroupName = (value) => typeof value === "string" && value === value.trim() && GROUP_NAME_PATTERN.test(value);
-var groupNameKey = (name) => name.toLowerCase();
-
-// ../../libs/crafthall-agent-groups/src/agent-group.ts
-var MAX_GROUP_AGENTS = 500;
-
-// ../../libs/crafthall-agent-groups/src/groups-file.ts
-var GROUPS_FILE = "docs/crafthall/agents/groups.json";
-var LEGACY_GROUPS_FILE = "docs/crafthall/hq/groups.json";
-var GROUPS_CLAIM = "Crafthall changes your files only after you see the diff and confirm. Agent Groups edit only `docs/crafthall/agents/groups.json`; agent files are never changed.";
-
-// ../../libs/crafthall-agent-groups/src/groups-document.ts
-var GROUPS_VERSION = 1;
-var MAX_GROUPS = 50;
-var DOCUMENT_KEYS = ["version", "groups"];
-var GROUP_KEYS = ["id", "name", "color", "agents"];
-var BYTE_ORDER_MARK = /^\uFEFF/;
-var isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
-function validateGroups(doc) {
-  if (!isRecord(doc)) return [{ code: "bad-shape", message: 'expected an object { "version": 1, "groups": [...] }' }];
-  const problems = [];
-  for (const k of Object.keys(doc)) if (!DOCUMENT_KEYS.includes(k)) problems.push({ code: "bad-shape", message: `unknown key "${k}"` });
-  if (doc.version !== GROUPS_VERSION) problems.push({ code: "bad-version", message: `version must be ${GROUPS_VERSION}${doc.version === void 0 ? "" : `, not ${JSON.stringify(doc.version)}`}` });
-  if (!Array.isArray(doc.groups)) return [...problems, { code: "bad-shape", message: '"groups" must be a list' }];
-  if (doc.groups.length > MAX_GROUPS) problems.push({ code: "too-many", message: `at most ${MAX_GROUPS} groups` });
-  const seen = { ids: /* @__PURE__ */ new Set(), names: /* @__PURE__ */ new Set(), groupOfAgent: /* @__PURE__ */ new Map() };
-  doc.groups.forEach((group2, index) => problems.push(...groupProblems(group2, index, seen)));
-  return problems;
-}
-function groupProblems(group2, index, seen) {
-  if (!isRecord(group2)) return [{ code: "bad-shape", message: `group ${index + 1} is not an object` }];
-  const id = typeof group2.id === "string" ? group2.id : void 0;
-  const where2 = { id, label: id ?? index + 1, at: id ? { groupId: id } : {} };
-  const problems = [];
-  for (const k of Object.keys(group2)) if (!GROUP_KEYS.includes(k)) problems.push({ code: "bad-shape", message: `group ${where2.label}: unknown key "${k}"`, ...where2.at });
-  problems.push(...idProblems(where2, index, seen), ...nameProblems(group2.name, where2, seen));
-  if (!isGroupColor(group2.color)) problems.push({ code: "bad-color", message: `group ${where2.label}: color must be one of ${GROUP_COLORS.join(", ")}`, ...where2.at });
-  if (!Array.isArray(group2.agents)) return [...problems, { code: "bad-shape", message: `group ${where2.label}: "agents" must be a list`, ...where2.at }];
-  return [...problems, ...agentProblems(group2.agents, where2, seen)];
-}
-function idProblems(where2, index, seen) {
-  if (!where2.id || !isGroupId(where2.id)) return [{ code: "bad-id", message: `group ${index + 1}: id must be lower-case letters, digits and dashes (at most 48)`, ...where2.at }];
-  if (seen.ids.has(where2.id)) return [{ code: "duplicate-id", message: `two groups have the id "${where2.id}"`, ...where2.at }];
-  seen.ids.add(where2.id);
-  return [];
-}
-function nameProblems(name, where2, seen) {
-  if (!isGroupName(name)) return [{ code: "bad-name", message: `group ${where2.label}: name must be 1-60 characters on one line, without \\ " or \``, ...where2.at }];
-  if (seen.names.has(groupNameKey(name))) return [{ code: "duplicate-name", message: `two groups are called "${name}"`, ...where2.at }];
-  seen.names.add(groupNameKey(name));
-  return [];
-}
-function agentProblems(agents, where2, seen) {
-  const problems = [];
-  if (agents.length > MAX_GROUP_AGENTS) problems.push({ code: "too-many", message: `group ${where2.label}: at most ${MAX_GROUP_AGENTS} agents`, ...where2.at });
-  const inThisGroup = /* @__PURE__ */ new Set();
-  for (const agent of agents) {
-    if (!isAgentId(agent)) {
-      problems.push({ code: "bad-agent", message: `group ${where2.label}: ${JSON.stringify(agent)} is not an agent id`, ...where2.at });
-      continue;
-    }
-    if (inThisGroup.has(agent) || !where2.id) continue;
-    inThisGroup.add(agent);
-    const owner = seen.groupOfAgent.get(agent);
-    if (owner === void 0) seen.groupOfAgent.set(agent, where2.id);
-    else problems.push({ code: "shared-agent", message: `${agent} is in two groups ("${owner}" and "${where2.id}"); an agent has one group`, groupId: where2.id, agentId: agent });
-  }
-  return problems;
-}
-function parseGroups(text2) {
-  let raw;
-  try {
-    raw = JSON.parse(text2.replace(BYTE_ORDER_MARK, ""));
-  } catch (e) {
-    return { doc: null, problems: [{ code: "bad-json", message: `${GROUPS_FILE} is not valid JSON (${e instanceof Error ? e.message : String(e)})` }] };
-  }
-  const problems = validateGroups(raw);
-  return problems.length ? { doc: null, problems } : { doc: normalizeGroups(raw), problems: [] };
-}
-function normalizeGroups(doc) {
-  return { version: GROUPS_VERSION, groups: doc.groups.map((g) => ({ id: g.id, name: g.name, color: g.color, agents: [...new Set(g.agents)].sort() })) };
-}
-function serializeGroups(doc) {
-  return `${JSON.stringify(normalizeGroups(doc), null, 2)}
-`;
-}
-
-// ../../libs/crafthall-agent-groups/src/resolve.ts
-function resolveGroups(text2, agentIds) {
-  if (text2 === void 0) return { source: "none", path: GROUPS_FILE, groups: [], ungrouped: [...agentIds], problems: [], doc: null };
-  const { doc, problems } = parseGroups(text2);
-  if (!doc) return { source: "invalid", path: GROUPS_FILE, groups: [], ungrouped: [...agentIds], problems, doc: null };
-  const position = new Map(agentIds.map((id, i) => [id, i]));
-  const placed = /* @__PURE__ */ new Set();
-  const missingProblems = [];
-  const groups = doc.groups.map((g) => {
-    const present = g.agents.filter((a) => position.has(a)).sort((a, b) => position.get(a) - position.get(b));
-    const missing = g.agents.filter((a) => !position.has(a));
-    for (const a of present) placed.add(a);
-    for (const a of missing) missingProblems.push({ code: "missing-agent", message: `${GROUPS_FILE}: group "${g.name}" lists ${a}, but no agent file has that id`, groupId: g.id, agentId: a });
-    return { id: g.id, name: g.name, color: g.color, agentIds: present, missing };
-  });
-  return { source: "file", path: GROUPS_FILE, groups, ungrouped: agentIds.filter((a) => !placed.has(a)), problems: missingProblems, doc };
-}
-
-// ../../libs/crafthall-client/src/groups-write.ts
+init_src();
 init_identity_patch();
 init_collect();
 init_identity_write();
 init_portraits();
+import { randomBytes as randomBytes2 } from "node:crypto";
+import { existsSync as existsSync4, lstatSync as lstatSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync5, realpathSync as realpathSync3, renameSync as renameSync2, statSync as statSync4, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname3, join as join5, resolve as resolve4, sep as sep5 } from "node:path";
 function repoGroupsText(repo) {
   return ownedFileText(repo, GROUPS_FILE, LEGACY_GROUPS_FILE);
 }
@@ -6488,7 +6719,7 @@ function readRequest2(req) {
   if (problems.length) throw new WriteRefused("bad-request", problems.map((p) => p.message).join("; "));
   return doc;
 }
-var scanAgentIds = (root) => buildAgentsModel(collectRepo(root, { warn: () => void 0 }).snapshot).agents.map((a) => a.id);
+var scanAgentIds = (root) => buildAgentRoster(collectRepo(root, { warn: () => void 0 }).snapshot).agents.map((a) => a.id);
 function planGroups(repo, req, { trusted, agentIds = scanAgentIds } = {}) {
   const doc = readRequest2(req);
   const root = realpathSync3(resolve4(repo));
@@ -6551,11 +6782,11 @@ function writePlanned(repo, rel, create, text2) {
   renameSync2(tmp, file);
 }
 
-// ../../libs/crafthall-client/src/ignore-write.ts
+// ../../libs/crafthall-agent-groups-files/src/ignore-write.ts
 import { existsSync as existsSync5, readFileSync as readFileSync6, realpathSync as realpathSync4 } from "node:fs";
 import { join as join6, resolve as resolve5 } from "node:path";
 
-// ../../libs/crafthall-agent-team/src/ignores.ts
+// ../../libs/crafthall-agent-groups/src/ignores.ts
 var IGNORE_FILE = "docs/crafthall/agents/ignore.json";
 var LEGACY_IGNORE_FILE = "docs/crafthall/hq/ignore.json";
 var IGNORE_VERSION = 1;
@@ -6685,7 +6916,7 @@ function applyIgnores(quality, text2) {
   return { quality: { ...quality, findings: kept, summary: resummarize(quality.summary, kept) }, ignored };
 }
 
-// ../../libs/crafthall-client/src/ignore-write.ts
+// ../../libs/crafthall-agent-groups-files/src/ignore-write.ts
 init_identity_patch();
 init_identity_write();
 function repoIgnoresText(repo) {
@@ -6752,14 +6983,14 @@ function applyIgnore(repo, req, o = {}) {
   return { written: [IGNORE_FILE], hash: sha256(plan.changes[0].after) };
 }
 
-// ../../libs/crafthall-rules/src/check.ts
+// ../../libs/crafthall-check/src/check.ts
 init_setup_files();
 
-// ../../libs/crafthall-rules/src/gaps.ts
+// ../../libs/crafthall-check/src/gaps.ts
 init_src();
 init_setup_files();
 
-// ../../libs/crafthall-rules/src/bench.ts
+// ../../libs/crafthall-check/src/bench.ts
 var ECC = (file) => ({ label: "affaan-m/ECC", url: `https://github.com/affaan-m/ECC/blob/4adeee6/agents/${file}.md`, licence: "MIT" });
 var RO = ["Read", "Grep", "Glob"];
 var RW = ["Read", "Write", "Edit", "Bash", "Grep", "Glob"];
@@ -6800,7 +7031,7 @@ var BENCH = [
   { id: "chief-of-staff", name: "Chief of staff", role: "Triages email and chat into tiers and drafts replies.", capabilities: ["support"], tools: RW, model: "sonnet", source: ECC("chief-of-staff"), fit: "candidate", note: "Could draft replies to inbound customer email; never sends." }
 ];
 
-// ../../libs/crafthall-rules/src/gaps.ts
+// ../../libs/crafthall-check/src/gaps.ts
 var CAPABILITIES = [
   { id: "strategy", label: "Strategy and prioritisation", signals: ["strategy", "prioriti*", "roadmap", "backlog", "go / no-go", "go/no-go", "build or not"], tools: [] },
   { id: "market-research", label: "Market and keyword research", signals: ["market research", "keyword", "serp", "competitor", "competition", "niche", "demand"], tools: ["WebSearch", "WebFetch"] },
@@ -6823,13 +7054,12 @@ var CAPABILITIES = [
   { id: "data", label: "Data and ML", signals: ["machine learning", "ml model", "model training", "embedding", "rag", "dataset", "data pipeline"], tools: ["Bash"] },
   { id: "agent-ops", label: "Agent evaluation and harness", signals: ["agent eval", "evaluate agent", "agent output", "agent harness", "prompt quality", "agent team", "subagent"], tools: [] }
 ];
-var esc2 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var plural3 = (s) => /[^aeiou]y$/.test(s) ? `${esc2(s.slice(0, -1))}(y|ies)` : /(s|x|z|ch|sh)$/.test(s) ? `${esc2(s)}(es)?` : `${esc2(s)}s?`;
+var plural3 = (s) => /[^aeiou]y$/.test(s) ? `${escapeRe(s.slice(0, -1))}(y|ies)` : /(s|x|z|ch|sh)$/.test(s) ? `${escapeRe(s)}(es)?` : `${escapeRe(s)}s?`;
 var signalCache = /* @__PURE__ */ new Map();
 var signalRe = (s) => {
   let re = signalCache.get(s);
   if (!re) {
-    re = s.endsWith("*") ? new RegExp(`(^|[^a-z0-9])${esc2(s.slice(0, -1))}`, "i") : new RegExp(`(^|[^a-z0-9])${plural3(s)}($|[^a-z0-9])`, "i");
+    re = s.endsWith("*") ? new RegExp(`(^|[^a-z0-9])${escapeRe(s.slice(0, -1))}`, "i") : new RegExp(`(^|[^a-z0-9])${plural3(s)}($|[^a-z0-9])`, "i");
     signalCache.set(s, re);
   }
   return re;
@@ -6876,7 +7106,7 @@ var OWNS = 4;
 var list = (xs) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 var THIN = 2;
 function coverage(snapshot) {
-  const { agents, agentFiles } = buildAgentsModel(snapshot);
+  const { agents, agentFiles } = buildAgentRoster(snapshot);
   const bodies = new Map(agentFiles.map((f) => [f.path, f.text]));
   const shared = snapshot.files.filter((f) => !agentFiles.includes(f) && setupKind(f.path) !== "settings" && setupKind(f.path) !== "mcp").map((f) => f.text).join("\n");
   const caps = CAPABILITIES.map((cap) => {
@@ -6936,14 +7166,14 @@ function benchFit(snapshot, cov = coverage(snapshot)) {
 }
 var order2 = (v) => ({ "fills-gap": 0, "could-help": 1, overlaps: 2, "not-relevant": 3 })[v];
 
-// ../../libs/crafthall-rules/src/quality.ts
+// ../../libs/crafthall-check/src/quality.ts
 init_src();
 init_setup_files();
 
-// ../../libs/crafthall-rules/src/free.ts
+// ../../libs/crafthall-check/src/free.ts
 init_src();
 
-// ../../libs/crafthall-agent-team/src/focus.ts
+// ../../libs/crafthall-agent-groups/src/focus.ts
 var FOCUS_FILE = "CLAUDE.md";
 var FOCUS_START = "<!-- crafthall-hq:focus:start -->";
 var FOCUS_END = "<!-- crafthall-hq:focus:end -->";
@@ -6983,14 +7213,14 @@ function cleanPoints(points) {
   return points.map((p) => p.trim()).filter(Boolean);
 }
 function focusLines(target, points) {
-  const list2 = cleanPoints(typeof points === "string" ? [points] : points);
+  const list3 = cleanPoints(typeof points === "string" ? [points] : points);
   let head2;
   if (target.kind === "all") head2 = "- All agents:";
   else {
     const agents = [...target.agentIds].sort();
     head2 = `- Agents ${agents.join(", ") || "(none)"} (group ${oneLine(target.label, "Group")}, \`${focusKey(target)}\`):`;
   }
-  return list2.length === 1 ? [`${head2} ${list2[0]}`] : [head2, ...list2.map((p) => `  - ${p}`)];
+  return list3.length === 1 ? [`${head2} ${list3[0]}`] : [head2, ...list3.map((p) => `  - ${p}`)];
 }
 function oneLine(s, fallback) {
   return s.replace(/[\u0000-\u001f\u007f`(),]/g, " ").replace(/\s+/g, " ").trim() || fallback;
@@ -7041,8 +7271,8 @@ function withFocus(before, target, points) {
   const lines2 = src.split("\n");
   if (sec.start !== void 0 && sec.end === void 0) throw new Error(`${FOCUS_FILE}: the focus section has no end marker`);
   const key = focusKey(target);
-  const list2 = points === null ? [] : cleanPoints(typeof points === "string" ? [points] : points);
-  const own = list2.length ? focusLines(target, list2) : [];
+  const list3 = points === null ? [] : cleanPoints(typeof points === "string" ? [points] : points);
+  const own = list3.length ? focusLines(target, list3) : [];
   const others = sec.entries.filter((e) => e.key !== key);
   const raw = (e) => lines2.slice(e.line - 1, e.endLine).map((l) => l.trimEnd());
   const body = [];
@@ -7085,10 +7315,10 @@ function withoutFocusText(snapshot) {
   return { ...snapshot, files: snapshot.files.map((f) => f === file ? { ...f, text: text2 } : f) };
 }
 
-// ../../libs/crafthall-rules/src/free.ts
+// ../../libs/crafthall-check/src/free.ts
 init_setup_files();
 
-// ../../libs/crafthall-rules/src/setup.ts
+// ../../libs/crafthall-check/src/setup.ts
 init_src();
 init_setup_files();
 var SETUP_DOCS_DATE = "2026-11-28";
@@ -7581,12 +7811,12 @@ function ruleHookUnknownTool(settings) {
       }
     }
     const perms = jsonGet(root, "permissions");
-    for (const list2 of ["allow", "deny", "ask"]) {
-      const arr = jsonGet(perms, list2);
+    for (const list3 of ["allow", "deny", "ask"]) {
+      const arr = jsonGet(perms, list3);
       if (arr?.type !== "array") continue;
       for (const it of arr.items) {
         const t = it.type === "string" ? ruleTool(it.value) : void 0;
-        if (t) check2(f, t, it.line, `A permissions.${list2} rule`, `perm-${it.line}`);
+        if (t) check2(f, t, it.line, `A permissions.${list3} rule`, `perm-${it.line}`);
       }
     }
   }
@@ -7666,7 +7896,10 @@ function classifySetup(f) {
   }
 }
 
-// ../../libs/crafthall-rules/src/free.ts
+// ../../libs/crafthall-check/src/free.ts
+var SKILL_LISTING_LIMIT = 1536;
+var SKILL_DESCRIPTION_MIN = 20;
+var SKILL_BODY_LINE_LIMIT = 500;
 var FREE_RULES = [
   { id: "missing-field", title: "Missing definition field", category: "Definition error", tier: "free", description: "An agent file lacks name or description (required by Claude Code), or lacks a persona or tool limit that the other agents set." },
   { id: "duplicate-identity", title: "Duplicate agent id or name", category: "Definition error", tier: "free", description: "Two agents share an id or a personal name, so delegation is ambiguous." },
@@ -7678,7 +7911,12 @@ var FREE_RULES = [
   { id: "unknown-tool", title: "Unknown tool in the tool list", category: "Definition error", tier: "free", description: "A `tools:` entry is not a Claude Code tool name and not an MCP tool; a near-miss of a known name is a typo." },
   // The rest of the Claude Code setup (owner, 2026-11-27): settings, hooks, `.mcp.json` (setup.ts).
   ...SETUP_RULES,
-  { id: "unresolved-skill", title: "Skill name that does not resolve", category: "Definition error", tier: "free", description: "A shared file tells an agent to use a skill by a name that no project skill, command or Claude Code built-in answers to; plugin and personal skills Crafthall cannot see are never reported as broken." }
+  { id: "unresolved-skill", title: "Skill name that does not resolve", category: "Definition error", tier: "free", description: "A shared file tells an agent to use a skill by a name that no project skill, command or Claude Code built-in answers to; plugin and personal skills Crafthall cannot see are never reported as broken." },
+  // Skill rules 3–6 (#26): read the project's own SKILL.md files.
+  { id: "skill-description-length", title: "Skill description cut or too short", category: "Definition error", tier: "free", description: `A skill's description plus \`when_to_use\` is over the ${SKILL_LISTING_LIMIT.toLocaleString("en-US")} characters Claude Code shows in the skill listing, so the end is cut, or it is too short to say what the skill does.` },
+  { id: "skill-vague-trigger", title: "Unclear when to use the skill", category: "Definition error", tier: "free", description: 'A skill Claude may load on its own has a description that says what the skill is, not when to use it ("Use when/for/after ...").' },
+  { id: "skill-trigger-collision", title: "Two skills with the same trigger", category: "Definition error", tier: "free", description: "Two project skills have near-duplicate descriptions, so Claude cannot tell which one a request is for." },
+  { id: "skill-oversized", title: "Oversized SKILL.md", category: "Definition error", tier: "free", description: `A SKILL.md body is over ${SKILL_BODY_LINE_LIMIT} lines and points to no supporting file, so the whole text loads every time the skill runs.` }
 ];
 var TOOL_LIST_VERSION = "Claude Code 2.1";
 var KNOWN_TOOLS = [
@@ -7771,6 +8009,14 @@ function classifyFree(f) {
       return f.id.includes(":typo-") ? { ...ERROR2, impact: "Claude Code does not grant a tool it does not know, so the agent runs without the tool it was meant to have.", method: `Each \`tools:\` entry was compared with the Claude Code tool list (${TOOL_LIST_VERSION}); this name is one or two characters from a known tool.` } : { kind: "risk", confidence: "low", impact: "If the name is wrong, the agent runs without that tool; if it is a newer tool, nothing is wrong.", method: `Each \`tools:\` entry was compared with the Claude Code tool list (${TOOL_LIST_VERSION}); this name is in neither the list nor the MCP form.` };
     case "unresolved-skill":
       return f.severity === "medium" ? { kind: "risk", confidence: "high", impact: "Claude Code has no skill by this name in this workspace, so the agent works without the instructions it was sent to; the name is one or two characters from a project skill.", method: `Each skill invocation (skill \`x\`, \`skills:\`, \`Skill(x)\`) was resolved against the project skills (folder name and \`name:\`), commands and Claude Code built-ins (skills docs of ${SKILL_DOCS_DATE}); this name is a near-miss of one.` } : { kind: "risk", confidence: "low", impact: "If the skill is meant to be in this workspace, the agent works without it; if it is a personal, enterprise or plugin skill, nothing is wrong, but teammates without it get a different result.", method: `Each skill invocation was resolved against the project skills (folder name and \`name:\`), commands and Claude Code built-ins (skills docs of ${SKILL_DOCS_DATE}); this name matches none of them, and skills outside the repo cannot be seen.` };
+    case "skill-description-length":
+      return f.id.includes(":long") ? { kind: "risk", confidence: "high", impact: "Claude chooses skills by the listing; the text past the limit is cut, so a trigger written at the end is never seen and the skill may not load when it should.", method: `Characters of \`description\` plus \`when_to_use\` counted against the ${SKILL_LISTING_LIMIT.toLocaleString("en-US")}-character listing limit of the Claude Code skills docs (${SKILL_DOCS_DATE}).` } : { kind: "improvement", impact: "Claude chooses skills by the description; a few words give it too little to pick this skill at the right time.", method: `Characters and words of \`description\` plus \`when_to_use\` counted (under ${SKILL_DESCRIPTION_MIN} characters or four words).` };
+    case "skill-vague-trigger":
+      return { kind: "improvement", impact: "Claude loads a skill on its own when the description matches the request; without a trigger sentence it may not load this one at the right time.", method: 'The description and `when_to_use` were searched for a "use when / for / after" trigger phrase (the same test as vague-trigger for agents).' };
+    case "skill-trigger-collision":
+      return { kind: "risk", confidence: "medium", impact: "When two skills describe the same job, Claude may load either one for a request, or the wrong one.", method: "The content words of every pair of project skill descriptions were compared; this pair shares most of them." };
+    case "skill-oversized":
+      return { kind: "improvement", impact: "The whole SKILL.md enters the context every time the skill runs; the skill still works, but costs more context than a short file with referenced parts.", method: `Body lines of the SKILL.md counted against the ${SKILL_BODY_LINE_LIMIT}-line guidance of Anthropic's skill-authoring docs, and the body searched for a link to a supporting file.` };
     default:
       return classifySetup(f);
   }
@@ -7786,7 +8032,7 @@ function contextOf(input) {
   const sorted = [...input.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0).map((f) => isSetupFile(f.path) ? { ...f, text: redactSetupText(f.path, f.text) } : f);
   const snapshot = withoutFocusText({ ...input, files: sorted.filter((f) => !isSetupFile(f.path) || setupKind(f.path) === "command") });
   const setupFiles = sorted.filter((f) => isSetupFile(f.path));
-  const { agents, agentFiles, byId, matchers } = buildAgentsModel(snapshot);
+  const { agents, agentFiles, byId, matchers } = buildAgentRoster(snapshot);
   return { snapshot, agents, byId, matchers, agentFiles, setupFiles };
 }
 var commandFiles = (c) => c.setupFiles.filter((f) => setupKind(f.path) === "command");
@@ -7810,7 +8056,11 @@ function freeFindings(c) {
     ...ruleInvalidFrontmatter(c),
     ...ruleUnknownTool(c),
     ...setupFindings(c),
-    ...ruleUnresolvedSkill(c)
+    ...ruleUnresolvedSkill(c),
+    ...ruleSkillDescriptionLength(c),
+    ...ruleSkillVagueTrigger(c),
+    ...ruleSkillTriggerCollision(c),
+    ...ruleSkillOversized(c)
   ];
 }
 function summarize(c, rawFindings, rules, rank = () => 4, classify2 = classifyFree, lead = () => false) {
@@ -7832,7 +8082,7 @@ function summarize(c, rawFindings, rules, rank = () => 4, classify2 = classifyFr
   const healthScore = healthScoreOf(bySeverity3, c.agents.length, findings.length);
   const counted2 = byKind.error + byKind.risk;
   return {
-    agents: c.agents,
+    agents: [...c.agents],
     findings,
     rules,
     summary: {
@@ -7910,16 +8160,16 @@ function ruleDuplicateIdentity(c) {
       if (!k) continue;
       m.set(k, [...m.get(k) || [], a]);
     }
-    for (const [k, list2] of m) {
-      if (list2.length < 2) continue;
+    for (const [k, list3] of m) {
+      if (list3.length < 2) continue;
       out2.push(
         finding2(
           "duplicate-identity",
           `${label}-${k}`,
           "high",
-          list2.map((a) => a.id),
-          `${list2.length} agents share the ${label} "${key(list2[0])}", so "ask ${key(list2[0])}" can reach either.`,
-          list2.map((a) => ({ file: a.file, line: lineOf(c.agentFiles.find((f) => f.path === a.file).text, label === "id" ? /^name:/ : /^persona:|Your name is/), quote: `${label}: ${key(a)}` })),
+          list3.map((a) => a.id),
+          `${list3.length} agents share the ${label} "${key(list3[0])}", so "ask ${key(list3[0])}" can reach either.`,
+          list3.map((a) => ({ file: a.file, line: lineOf(c.agentFiles.find((f) => f.path === a.file).text, label === "id" ? /^name:/ : /^persona:|Your name is/), quote: `${label}: ${key(a)}` })),
           `Give each agent a unique ${label}.`
         )
       );
@@ -8466,12 +8716,137 @@ function ruleUnresolvedSkill(c) {
   }
   return out2;
 }
+var PROJECT_SKILL_RE = /^(?:.+\/)?\.claude\/skills\/([^/]+)\/SKILL\.md$/;
+function skillDocs(c) {
+  const out2 = [];
+  for (const f of c.snapshot.files) {
+    const m = PROJECT_SKILL_RE.exec(f.path);
+    if (!m) continue;
+    const { data, bodyStart } = parseFrontmatter(f.text);
+    const description = (data.description ?? "").trim();
+    const whenToUse = (data.when_to_use ?? "").trim();
+    const body = lines(f.text.replace(/^\uFEFF/, "")).slice(bodyStart);
+    if (body.length && body[body.length - 1] === "") body.pop();
+    out2.push({
+      path: f.path,
+      name: unquoteName(data.name) || m[1],
+      listing: [description, whenToUse].filter(Boolean).join(" "),
+      line: frontmatterLine(f.text, description ? "description" : "when_to_use") ?? 1,
+      userOnly: /^true$/i.test((data["disable-model-invocation"] ?? "").trim()),
+      bodyLines: body
+    });
+  }
+  return out2;
+}
+var wordCount = (s) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+var fmt = (n) => n.toLocaleString("en-US");
+function ruleSkillDescriptionLength(c) {
+  const out2 = [];
+  for (const s of skillDocs(c)) {
+    if (!s.listing) continue;
+    const evidence2 = [{ file: s.path, line: s.line, quote: clip(s.listing) }];
+    if (s.listing.length > SKILL_LISTING_LIMIT) {
+      const cut = s.listing.slice(SKILL_LISTING_LIMIT).trim();
+      out2.push(
+        finding2(
+          "skill-description-length",
+          `${s.path}:long`,
+          "medium",
+          [],
+          `The description of the skill \`${s.name}\` is ${fmt(s.listing.length)} characters; Claude Code keeps the first ${fmt(SKILL_LISTING_LIMIT)} in the skill listing and cuts the rest ("${clip(cut)}").`,
+          evidence2,
+          `Shorten the description to under ${fmt(SKILL_LISTING_LIMIT)} characters with the trigger ("Use when \u2026") first; move the detail into the SKILL.md body.`
+        )
+      );
+    } else if (!s.userOnly && (s.listing.length < SKILL_DESCRIPTION_MIN || wordCount(s.listing) < 4)) {
+      out2.push(
+        finding2(
+          "skill-description-length",
+          `${s.path}:short`,
+          "low",
+          [],
+          `The description of the skill \`${s.name}\` is "${s.listing}" \u2013 too short for Claude to tell what the skill does and when to use it.`,
+          evidence2,
+          'Say in one or two sentences what the skill does and when to use it ("Use when \u2026").'
+        )
+      );
+    }
+  }
+  return out2;
+}
+var SKILL_TRIGGER_RE = /\buse\b[^.;]{0,80}?\b(?:when|whenever|after|before|during|once|if)\b/i;
+function ruleSkillVagueTrigger(c) {
+  return skillDocs(c).filter((s) => s.listing && !s.userOnly && !hasTrigger(s.listing) && !SKILL_TRIGGER_RE.test(s.listing)).map(
+    (s) => finding2(
+      "skill-vague-trigger",
+      s.path,
+      "low",
+      [],
+      `The description of the skill \`${s.name}\` says what the skill is, not when to use it. Claude loads skills on its own by this text.`,
+      [{ file: s.path, line: s.line, quote: clip(s.listing) }],
+      'Add a trigger sentence, e.g. "Use when \u2026 / Use before \u2026 ", or a `when_to_use:` field.'
+    )
+  );
+}
+var SKILL_STOP_WORDS = new Set(
+  "a an and are as at be by can do does for from has have how in into is it its of on or our that the their them then this to use used uses using via was when whenever which while who will with you your skill skills after before any all each every".split(" ")
+);
+var contentWords = (s) => new Set((s.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}_-]*/gu) ?? []).filter((w) => w.length > 2 && !SKILL_STOP_WORDS.has(w)));
+var SKILL_COLLISION_JACCARD = 0.7;
+var SKILL_COLLISION_MIN_SHARED = 4;
+function ruleSkillTriggerCollision(c) {
+  const docs = skillDocs(c).filter((s) => s.listing && !s.userOnly);
+  const sets = docs.map((s) => contentWords(s.listing));
+  const out2 = [];
+  for (let i = 0; i < docs.length; i++)
+    for (let j = i + 1; j < docs.length; j++) {
+      const shared = [...sets[i]].filter((w) => sets[j].has(w));
+      const union = (/* @__PURE__ */ new Set([...sets[i], ...sets[j]])).size;
+      const jaccard = union ? shared.length / union : 0;
+      if (jaccard < SKILL_COLLISION_JACCARD || shared.length < SKILL_COLLISION_MIN_SHARED) continue;
+      const [a, b] = [docs[i], docs[j]];
+      out2.push(
+        finding2(
+          "skill-trigger-collision",
+          `${a.path}|${b.path}`,
+          "low",
+          [],
+          `The skills \`${a.name}\` and \`${b.name}\` have near-duplicate descriptions (${Math.round(jaccard * 100)}% shared words: ${shared.slice(0, 8).join(", ")}), so Claude cannot tell which one a request is for.`,
+          [
+            { file: a.path, line: a.line, quote: clip(a.listing) },
+            { file: b.path, line: b.line, quote: clip(b.listing) }
+          ],
+          "Say in each description what sets the skill apart and when to use it, merge the two skills, or set `disable-model-invocation: true` on the one only a person runs."
+        )
+      );
+    }
+  return out2;
+}
+var SUPPORTING_FILE_RE = /\]\((?!https?:|mailto:|#)[^)\s]+\)|`[\w./-]+\.(?:md|mdx|txt|json|ya?ml|py|sh|js|ts|mjs|csv|xml|html)`|(?<![\w@])@[\w./-]+\.\w+|\b(?:references?|scripts|examples|templates)\/[\w./-]+/;
+function ruleSkillOversized(c) {
+  const out2 = [];
+  for (const s of skillDocs(c)) {
+    if (s.bodyLines.length <= SKILL_BODY_LINE_LIMIT || s.bodyLines.some((l) => SUPPORTING_FILE_RE.test(l))) continue;
+    out2.push(
+      finding2(
+        "skill-oversized",
+        s.path,
+        "low",
+        [],
+        `The SKILL.md of \`${s.name}\` has ${fmt(s.bodyLines.length)} body lines and points to no supporting file, so all of it loads every time the skill runs (guidance: under ${SKILL_BODY_LINE_LIMIT} lines).`,
+        [{ file: s.path, line: 1, quote: clip(s.listing || s.name) }],
+        "Keep the steps in SKILL.md and move reference material into files next to it (e.g. `reference.md`), linked from SKILL.md, so Claude reads them only when needed."
+      )
+    );
+  }
+  return out2;
+}
 
-// ../../libs/crafthall-rules/src/quality.ts
+// ../../libs/crafthall-check/src/quality.ts
 var RULES = [
   ...FREE_RULES,
   { id: "conflicting-directive", title: "Conflicting directive", category: "Conflicting directives", tier: "pro", description: "Two files give opposite instructions on the same policy." },
-  { id: "cross-team-boundary", title: "Cross-group boundary unclear", category: "Cross-group conflict", tier: "pro", description: "Files disagree on which agents one group may borrow from another, and for what." },
+  { id: "cross-group-boundary", title: "Cross-group boundary unclear", category: "Cross-group conflict", tier: "pro", description: "Files disagree on which agents one group may borrow from another, and for what." },
   { id: "overlapping-roles", title: "Overlapping responsibilities", category: "Overlapping roles", tier: "pro", description: "Two agents describe largely the same job." },
   { id: "one-way-handoff", title: "One-way handoff", category: "Broken handoff", tier: "pro", description: "An agent hands work to another agent whose file never mentions it, so the receiver has no contract for that input." },
   { id: "handoff-path-mismatch", title: "Handoff file path does not match", category: "Broken handoff", tier: "pro", description: "One agent writes a file at one path and the agent that reads it looks at another, or writes into a folder nothing reads while the repo keeps that file elsewhere." },
@@ -8491,7 +8866,7 @@ function checkQuality(input, options = {}) {
     // The definition rules (free.ts) first, then the cross-agent rules below (tier 'pro' – a label for a future Pro, ADR-0006).
     ...freeFindings(ctx),
     ...conflicts,
-    ...ruleCrossTeamBoundary(ctx),
+    ...ruleCrossGroupBoundary(ctx),
     // Two agents that contradict each other share the subject words by definition; the contradiction is the specific,
     // actionable finding, so the same pair is not reported again as an overlap (#349).
     ...ruleOverlappingRoles(ctx).filter((f) => !conflictPairs.has([...f.agents].sort().join("+"))),
@@ -8514,7 +8889,7 @@ function classifyPro(f) {
   switch (f.rule) {
     case "conflicting-directive":
       return { kind: "risk", confidence: "high", impact: "An agent that follows its own file breaks the shared rule, or two agents act on opposite instructions.", method: "Lines of every file were classified as allowing or forbidding a known policy; both sides appear (read from wording)." };
-    case "cross-team-boundary":
+    case "cross-group-boundary":
       return { kind: "risk", confidence: "medium", impact: "Nobody can tell which agents one group may borrow from another, so a build may stall or go to the wrong group.", method: "Wording about borrowing agents across groups was compared between files (read from wording)." };
     case "one-way-handoff":
       return { kind: "risk", confidence: "medium", impact: "The receiving agent has no contract for what arrives or what to return, so the handoff drops or distorts the work.", method: "A handoff verb naming another agent was found, and the receiver's file never names the sender (read from wording)." };
@@ -8539,7 +8914,7 @@ function classifyPro(f) {
 var classify = (f) => classifyFree(f) ?? classifyPro(f);
 var RULE_RANK = {
   "conflicting-directive": 1,
-  "cross-team-boundary": 2,
+  "cross-group-boundary": 2,
   "one-way-handoff": 2,
   "handoff-path-mismatch": 2,
   "missing-boundaries": 2,
@@ -8677,7 +9052,7 @@ function subjectReader(c) {
   const files = new Map(c.snapshot.files.map((f) => [f.path, f]));
   const roles = c.agents.map((a) => ({ id: a.id, text: roleText(a, files.get(a.file)) }));
   const nameOf = (w) => names.get(w.replace(/[`*_]/g, "").toLowerCase());
-  const groupOf = (words, order3) => {
+  const groupOf2 = (words, order3) => {
     const ws = words.map((w) => w.toLowerCase().replace(/front-?end/, "frontend").replace(/back-?end/, "backend"));
     while (ws.length && GROUP_DETERMINER.test(ws[0])) ws.shift();
     if (!ws.length || ws.length > 3) return void 0;
@@ -8705,15 +9080,15 @@ function subjectReader(c) {
     }
     const t = lead.replace(/[`*_]/g, "").trim().replace(TRAILING_MODAL, "").trim();
     const first = /^\s*(?:the\s+)?([`*_]*[\w-]+[`*_]*)/i.exec(lead)?.[1];
-    const list2 = t.split(/\s*(?:,|\band\b|&|\/)\s*/i).filter(Boolean);
-    if (list2.length > 1 && (whole || list2.every((w) => !!nameOf(w)))) {
-      const parts = list2.map((w) => nameOf(w) ? [nameOf(w)] : groupOf(w.split(/\s+/), false));
+    const list3 = t.split(/\s*(?:,|\band\b|&|\/)\s*/i).filter(Boolean);
+    if (list3.length > 1 && (whole || list3.every((w) => !!nameOf(w)))) {
+      const parts = list3.map((w) => nameOf(w) ? [nameOf(w)] : groupOf2(w.split(/\s+/), false));
       if (parts.every((x) => !!x)) return { group: [...new Set(parts.flat())] };
     }
     if (whole) {
-      const id2 = list2.length === 1 ? nameOf(t.replace(/^the\s+/i, "")) : void 0;
+      const id2 = list3.length === 1 ? nameOf(t.replace(/^the\s+/i, "")) : void 0;
       if (id2) return { subject: id2 };
-      const g = groupOf(t.split(/\s+/).filter(Boolean), false);
+      const g = groupOf2(t.split(/\s+/).filter(Boolean), false);
       if (g) return { group: g };
       return first ? { subject: nameOf(first) } : {};
     }
@@ -8721,7 +9096,7 @@ function subjectReader(c) {
     if (id) return { subject: id };
     const ws = t.split(/\s+/);
     for (let n = Math.min(4, ws.length - 1); n >= 1; n--) {
-      const g = groupOf(ws.slice(0, n), true);
+      const g = groupOf2(ws.slice(0, n), true);
       if (g) return { group: g };
     }
     return {};
@@ -8864,8 +9239,8 @@ function genericContradictions(c, known) {
     let candidates = [];
     if (n.termMatch) {
       for (const [k, t] of n.terms.entries()) {
-        const list2 = byTerm.get(t) ?? [];
-        if (k === 0 || list2.length < candidates.length) candidates = list2;
+        const list3 = byTerm.get(t) ?? [];
+        if (k === 0 || list3.length < candidates.length) candidates = list3;
       }
     }
     const direct = n.target ? byTarget.get(n.target) ?? [] : [];
@@ -8891,31 +9266,31 @@ function genericContradictions(c, known) {
   const directOf = /* @__PURE__ */ new Map();
   const clauseKey = (cl) => `${cl.file}:${cl.line}:${cl.text}`;
   const isDirect = (h) => !!h.n.target && h.n.target === h.p.target;
-  for (const [key, list2] of byPair) {
+  for (const [key, list3] of byPair) {
     const [a, b] = key.split("|");
     const bothAgents = isAgent.has(a) && isAgent.has(b);
-    const bothWays = list2.some((h) => h.n.file === a) && list2.some((h) => h.n.file === b);
-    if (bothAgents && !bothWays && !list2.some((h) => h.p.universal)) continue;
-    const owner = list2.every(isDirect) ? directOf.get(clauseKey(list2[0].p)) : void 0;
-    if (owner && list2.every((h) => directOf.get(clauseKey(h.p)) === owner)) {
-      owner.push(...list2);
+    const bothWays = list3.some((h) => h.n.file === a) && list3.some((h) => h.n.file === b);
+    if (bothAgents && !bothWays && !list3.some((h) => h.p.universal)) continue;
+    const owner = list3.every(isDirect) ? directOf.get(clauseKey(list3[0].p)) : void 0;
+    if (owner && list3.every((h) => directOf.get(clauseKey(h.p)) === owner)) {
+      owner.push(...list3);
       continue;
     }
-    kept.push({ key, list: list2 });
-    for (const h of list2) if (isDirect(h) && !directOf.has(clauseKey(h.p))) directOf.set(clauseKey(h.p), list2);
+    kept.push({ key, list: list3 });
+    for (const h of list3) if (isDirect(h) && !directOf.has(clauseKey(h.p))) directOf.set(clauseKey(h.p), list3);
   }
   const out2 = [];
-  for (const { key, list: list2 } of kept) {
-    const files = [...new Set(list2.flatMap((h) => [h.n.file, h.p.file]))];
+  for (const { key, list: list3 } of kept) {
+    const files = [...new Set(list3.flatMap((h) => [h.n.file, h.p.file]))];
     const involved = [...new Set(files.map((f) => c.agents.find((x) => x.file === f)?.id).filter((x) => !!x))];
     const name = (f) => {
       const ag = c.agents.find((x) => x.file === f);
       return ag ? ag.persona || ag.id : f;
     };
-    const first = list2[0];
+    const first = list3[0];
     const evidence2 = [];
     const seen = /* @__PURE__ */ new Set();
-    for (const h of list2) {
+    for (const h of list3) {
       for (const cl of [h.p, h.n]) {
         const k = `${cl.file}:${cl.line}`;
         if (seen.has(k)) continue;
@@ -8929,7 +9304,7 @@ function genericContradictions(c, known) {
         `generic:${key}:${first.n.terms.join("-")}`,
         "high",
         involved,
-        `${name(first.p.file)} is told to "${clip(clean(first.p.text), 80)}", while ${name(first.n.file)} says "${clip(clean(first.n.text), 80)}"${list2.length > 1 ? ` (${list2.length} opposite instructions between these files)` : ""}. An agent following its own file breaks the other's rule.`,
+        `${name(first.p.file)} is told to "${clip(clean(first.p.text), 80)}", while ${name(first.n.file)} says "${clip(clean(first.n.text), 80)}"${list3.length > 1 ? ` (${list3.length} opposite instructions between these files)` : ""}. An agent following its own file breaks the other's rule.`,
         evidence2.slice(0, 6),
         "Decide which rule holds, fix the outlier file, and keep the rule in one place that agent files link to."
       )
@@ -8937,7 +9312,7 @@ function genericContradictions(c, known) {
   }
   return out2;
 }
-function ruleCrossTeamBoundary(c) {
+function ruleCrossGroupBoundary(c) {
   const stmts = [];
   for (const f of c.snapshot.files) {
     lines(f.text).forEach((l, i) => {
@@ -8965,7 +9340,7 @@ function ruleCrossTeamBoundary(c) {
   if (!issues.length) return [];
   return [
     finding3(
-      "cross-team-boundary",
+      "cross-group-boundary",
       "borrowing",
       "high",
       [...new Set(stmts.flatMap((s) => s.agents))],
@@ -9597,7 +9972,7 @@ function ruleHandoffPathMismatch(c) {
   return out2;
 }
 
-// ../../libs/crafthall-rules/src/check.ts
+// ../../libs/crafthall-check/src/check.ts
 var NO_GAPS = { capabilities: [], tasks: [] };
 function checkWithReport(input, options = {}) {
   const snapshot = redactSnapshot(input);
@@ -9618,8 +9993,8 @@ function check(snapshot, options = {}) {
 }
 
 // src/offline.ts
-var FREE_RULES_BUILD = true ? "ac2d059988f2355e" : "unbundled";
-var OFFLINE_VERSION = `offline-${true ? "0.7.0+a8030324" : "0.0.0-dev"}`;
+var FREE_RULES_BUILD = true ? "2f64e83344127542" : "unbundled";
+var OFFLINE_VERSION = `offline-${true ? "0.8.0+e8dde4e8" : "0.0.0-dev"}`;
 function tasksOf(body) {
   return Array.isArray(body?.tasks) ? body.tasks.filter((t) => typeof t === "string").slice(0, 10).map((t) => t.slice(0, 2e3)) : [];
 }
@@ -9653,7 +10028,7 @@ async function checkAgents(o) {
   if (!existsSync7(repo) || !statSync6(repo).isDirectory()) return { code: 2, message: `crafthall: ${o.path} is not a folder`, sent: false };
   const { snapshot, paths, skipped, commandsSkipped, otherFormats } = collectRepo(repo);
   const facts = repoFacts(repo, paths);
-  const model = buildAgentsModel(snapshot);
+  const model = buildAgentRoster(snapshot);
   const repoName = basename(repo);
   let contextCost = null;
   let contextLine = "";
@@ -9700,6 +10075,8 @@ function finish(o, { repo, repoName, snapshot, skipped, commandsSkipped = [], ot
 
 // src/doctor.ts
 import { spawnSync as spawnSync2 } from "node:child_process";
+import { existsSync as existsSync8, statSync as statSync7 } from "node:fs";
+import { win32 } from "node:path";
 var MIN_NODE_MAJOR = 20;
 var MIN_CLAUDE = "2.1.292";
 function parseVersion(s) {
@@ -9791,14 +10168,37 @@ function formatDoctor(result) {
   return `${lines2.join("\n")}
 `;
 }
-function probe(cmd, platform = process.platform) {
-  const names = platform === "win32" ? [cmd, `${cmd}.cmd`, `${cmd}.exe`] : [cmd];
-  for (const name of names) {
-    try {
-      const r = spawnSync2(name, ["--version"], { encoding: "utf8", timeout: 1e4, windowsHide: true });
-      if (!r.error && r.status === 0) return { ok: true, stdout: String(r.stdout ?? "") };
-    } catch {
+var isFile = (path) => {
+  try {
+    return existsSync8(path) && statSync7(path).isFile();
+  } catch {
+    return false;
+  }
+};
+function probeCommand(cmd, platform, env, exists = isFile) {
+  if (platform !== "win32") return { file: cmd, args: ["--version"], verbatim: false };
+  const get = (name) => Object.entries(env).find(([k]) => k.toUpperCase() === name)?.[1];
+  const exts = (get("PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").map((e) => e.trim().toLowerCase()).filter((e) => /^\.\w+$/.test(e));
+  const dirs = (get("PATH") || "").split(";").map((d) => d.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean);
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const full = win32.join(dir, `${cmd}${ext}`);
+      if (!exists(full)) continue;
+      if (ext === ".cmd" || ext === ".bat") {
+        return { file: get("COMSPEC") || "cmd.exe", args: ["/d", "/s", "/c", `""${full}" --version"`], verbatim: true };
+      }
+      return { file: full, args: ["--version"], verbatim: false };
     }
+  }
+  return null;
+}
+function probe(cmd, platform = process.platform, env = process.env, run = spawnSync2, exists = isFile) {
+  try {
+    const c = probeCommand(cmd, platform, env, exists);
+    if (!c) return { ok: false };
+    const r = run(c.file, c.args, { encoding: "utf8", timeout: 1e4, windowsHide: true, windowsVerbatimArguments: c.verbatim });
+    if (!r.error && r.status === 0) return { ok: true, stdout: String(r.stdout ?? "") };
+  } catch {
   }
   return { ok: false };
 }
@@ -9812,8 +10212,8 @@ function runDoctor(o, deps = {}) {
     nodeVersion: deps.nodeVersion ?? process.version,
     platform,
     env,
-    git: run("git", platform),
-    claude: mode === "plugin" ? run("claude", platform) : null
+    git: run("git", platform, env),
+    claude: mode === "plugin" ? run("claude", platform, env) : null
   });
   write(o.json ? `${JSON.stringify({ ...result, platform }, null, 2)}
 ` : formatDoctor(result));
@@ -9835,7 +10235,7 @@ function checkMode(o) {
 // src/mcp.ts
 var PROTOCOL_VERSION = "2025-06-18";
 var CRAFTHALL_CHECK_TOOL = {
-  name: "check_agent_team",
+  name: "check_agents",
   title: "Crafthall agents check",
   description: MCP_TOOL_DESCRIPTION,
   inputSchema: {
@@ -9856,7 +10256,7 @@ async function crafthallCheck(args, ctx) {
   return engineToolCheck(args, ctx, path, signedIn, checkRepo);
 }
 async function offlineCheck(args, ctx, path) {
-  const r = await checkRepo({ path, engine: ctx.engine, offline: true, all: !!args.all, env: ctx.env, version: ctx.versionLabel || ctx.version, rerun: "check_agent_team (or /crafthall:open)", compareCmd: "crafthall compare" });
+  const r = await checkRepo({ path, engine: ctx.engine, offline: true, all: !!args.all, env: ctx.env, version: ctx.versionLabel || ctx.version, rerun: "check_agents (or /crafthall:open)", compareCmd: "crafthall compare" });
   if (!r.lines) return text(r.message || "crafthall: failed", r.code !== 3, { status: r.code === 3 ? "nothing-checked" : "error", exitCode: r.code });
   return text(r.lines.join("\n"), false, { status: "checked", verdict: r.lines[0], exitCode: r.code, engine: "offline", offline: true, tier: "free", findings: r.result.quality.summary.findings, healthScore: r.result.quality.summary.healthScore });
 }
@@ -9921,10 +10321,10 @@ function serveMcp(o) {
 // src/cli.ts
 init_identity_write();
 
-// ../../libs/crafthall-client/src/focus-write.ts
+// ../../libs/crafthall-agent-groups-files/src/focus-write.ts
 init_src();
 import { randomBytes as randomBytes3 } from "node:crypto";
-import { existsSync as existsSync8, readFileSync as readFileSync8, realpathSync as realpathSync5, renameSync as renameSync3, statSync as statSync7, writeFileSync as writeFileSync4 } from "node:fs";
+import { existsSync as existsSync9, readFileSync as readFileSync8, realpathSync as realpathSync5, renameSync as renameSync3, statSync as statSync8, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join8, resolve as resolve9, sep as sep7 } from "node:path";
 init_identity_patch();
 init_collect();
@@ -9957,12 +10357,12 @@ function planFocus(repo, req, { trusted } = {}) {
   const { scope, id, points } = readRequest4(req);
   const root = realpathSync5(resolve9(repo));
   const file = targetOf2(root);
-  const exists = existsSync8(file);
+  const exists = existsSync9(file);
   const before = exists ? readFileSync8(file, "utf8") : "";
   let target;
   if (scope === "all") target = { kind: "all" };
   else {
-    const model = buildAgentsModel(collectRepo(root, { warn: () => void 0 }).snapshot);
+    const model = buildAgentRoster(collectRepo(root, { warn: () => void 0 }).snapshot);
     const groups = repoGroups(root, model.agents.map((a) => a.id));
     const group2 = groups.source === "file" ? groups.groups.find((g) => g.id === id) : void 0;
     if (!group2) throw new WriteRefused("unknown-agent", `no group "${id}" in ${groups.path}`);
@@ -9989,7 +10389,7 @@ function applyFocus(repo, req, { trusted } = {}) {
   if (Object.keys(previewed).join("\n") !== FOCUS_FILE || previewed[FOCUS_FILE] !== plan.changes[0].hash) throw new WriteRefused("stale", `${FOCUS_FILE} changed since the preview \u2013 preview again`);
   const root = realpathSync5(resolve9(repo));
   const file = targetOf2(root);
-  const mode = existsSync8(file) ? statSync7(file).mode : 420;
+  const mode = existsSync9(file) ? statSync8(file).mode : 420;
   const tmp = `${root}${sep7}.CLAUDE.md.crafthall-${randomBytes3(4).toString("hex")}.tmp`;
   writeFileSync4(tmp, plan.changes[0].after, { mode, flag: "wx" });
   renameSync3(tmp, file);
@@ -10007,13 +10407,13 @@ function focusWriter(repo) {
   };
 }
 
-// ../../libs/crafthall-client/src/portrait-write.ts
+// ../../libs/crafthall-agent-groups-files/src/portrait-write.ts
 init_src();
 init_collect();
 init_identity_write();
 init_portraits();
 import { createHash as createHash2, randomBytes as randomBytes4 } from "node:crypto";
-import { existsSync as existsSync9, mkdirSync as mkdirSync3, readFileSync as readFileSync9, readdirSync as readdirSync4, realpathSync as realpathSync6, renameSync as renameSync4, unlinkSync as unlinkSync2, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync10, mkdirSync as mkdirSync3, readFileSync as readFileSync9, readdirSync as readdirSync4, realpathSync as realpathSync6, renameSync as renameSync4, unlinkSync as unlinkSync2, writeFileSync as writeFileSync5 } from "node:fs";
 import { dirname as dirname4, isAbsolute as isAbsolute4, join as join9, relative as relative4, resolve as resolve10, sep as sep8 } from "node:path";
 var PORTRAIT_CLAIM = "Crafthall changes only the image file of this agent in your portraits folder, and nothing else.";
 var UPLOAD_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/avif": "avif" };
@@ -10051,7 +10451,7 @@ function portraitsFolder(root) {
   const dir = resolve10(root, given);
   if (isAbsolute4(given) || !isInside(root, dir) || dir === root) throw new WriteRefused("outside-repo", `the portraits folder ${given} is outside the repo`);
   let existing = dir;
-  while (!existsSync9(existing)) existing = dirname4(existing);
+  while (!existsSync10(existing)) existing = dirname4(existing);
   if (!isInside(root, realpathSync6(existing))) throw new WriteRefused("outside-repo", `the portraits folder ${given} leads outside the repo through a symlink`);
   return relative4(root, dir).split(sep8).join("/");
 }
@@ -10065,23 +10465,23 @@ function summary(rel, before, after) {
 }
 function plannedFiles(folderRel, folderAbs, id, image) {
   const target = image ? `${id}.${UPLOAD_TYPES[image.type]}` : null;
-  const names = existsSync9(folderAbs) ? readdirSync4(folderAbs).filter((n) => PORTRAIT_NAME.exec(n)?.[1] === id) : [];
+  const names = existsSync10(folderAbs) ? readdirSync4(folderAbs).filter((n) => PORTRAIT_NAME.exec(n)?.[1] === id) : [];
   const files = names.filter((n) => n !== target).map((n) => ({ rel: `${folderRel}/${n}`, after: null }));
   if (target && image) files.push({ rel: `${folderRel}/${target}`, after: image.bytes });
   return files.sort((a, b) => a.rel.localeCompare(b.rel));
 }
 function currentBytes(root, rel) {
   const file = safeTarget(root, rel);
-  return existsSync9(file) ? readFileSync9(file) : null;
+  return existsSync10(file) ? readFileSync9(file) : null;
 }
 function planPortrait(repo, body, { trusted = /* @__PURE__ */ new Set() } = {}) {
   const { id, image } = readRequest5(body);
   const root = realpathSync6(resolve10(repo));
-  const model = buildAgentsModel(collectRepo(root, { warn: () => void 0 }).snapshot);
+  const model = buildAgentRoster(collectRepo(root, { warn: () => void 0 }).snapshot);
   if (!model.agents.some((a) => a.id === id)) throw new WriteRefused("unknown-agent", `no agent "${id}" in this repo`);
   const folder = portraitsFolder(root);
   const folderAbs = join9(root, folder);
-  const exists = existsSync9(folderAbs);
+  const exists = existsSync10(folderAbs);
   const changes = [];
   const warnings = [];
   const after = /* @__PURE__ */ new Map();
@@ -10137,7 +10537,7 @@ function portraitWriter(repo) {
 }
 
 // src/fix-done.ts
-import { existsSync as existsSync11, renameSync as renameSync5, statSync as statSync8, writeFileSync as writeFileSync6 } from "node:fs";
+import { existsSync as existsSync12, renameSync as renameSync5, statSync as statSync9, writeFileSync as writeFileSync6 } from "node:fs";
 import { basename as basename2 } from "node:path";
 
 // ../../libs/crafthall-consent/src/disclosure.ts
@@ -10234,7 +10634,7 @@ function requestFingerprint(request) {
 
 // src/fix-request.ts
 import { randomBytes as randomBytes5 } from "node:crypto";
-import { existsSync as existsSync10, mkdtempSync, readFileSync as readFileSync10, rmSync } from "node:fs";
+import { existsSync as existsSync11, mkdtempSync, readFileSync as readFileSync10, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { isAbsolute as isAbsolute5, join as join10 } from "node:path";
@@ -10500,7 +10900,7 @@ function createFixJobs(o) {
       stopWatch();
       timer = setInterval(() => {
         if (job !== mine || mine.state !== "working") return stopWatch();
-        if (!existsSync10(file)) return;
+        if (!existsSync11(file)) return;
         let report = {};
         try {
           report = JSON.parse(readFileSync10(file, "utf8"));
@@ -10595,7 +10995,7 @@ function runFixDone(o, { out: out2, err: err2 }) {
 ${FIX_DONE_USAGE}`);
     return 2;
   }
-  if (!existsSync11(o.dir) || !statSync8(o.dir).isDirectory()) {
+  if (!existsSync12(o.dir) || !statSync9(o.dir).isDirectory()) {
     err2(`crafthall fix-done: the dashboard's job folder ${o.dir} is gone \u2013 the dashboard has stopped. Nothing to report.`);
     return 1;
   }
@@ -10610,7 +11010,7 @@ ${FIX_DONE_USAGE}`);
 init_portraits();
 import { timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { existsSync as existsSync15, readFileSync as readFileSync15, statSync as statSync12 } from "node:fs";
+import { existsSync as existsSync16, readFileSync as readFileSync15, statSync as statSync13 } from "node:fs";
 import { extname, join as join16, normalize as normalize3, resolve as resolve12, sep as sep10 } from "node:path";
 
 // src/viewer-prefs.ts
@@ -10712,7 +11112,7 @@ var TYPES = {
 var MAX_BODY = 3 * 1024 * 1024;
 function findViewer(bundleDir) {
   const dir = join16(bundleDir, "viewer");
-  return existsSync15(join16(dir, "index.html")) ? dir : null;
+  return existsSync16(join16(dir, "index.html")) ? dir : null;
 }
 function readBody(req) {
   return new Promise((ok, fail) => {
@@ -10979,7 +11379,7 @@ function startViewer(o) {
       if (rel.startsWith("reports/")) return json(res, 404, { error: "no such report" });
       const file = resolve12(root, normalize3(rel || "index.html"));
       if (file !== root && !file.startsWith(root + sep10)) return json(res, 403, { error: "outside the viewer" });
-      if (!existsSync15(file) || !statSync12(file).isFile()) return json(res, 404, { error: "not found" });
+      if (!existsSync16(file) || !statSync13(file).isFile()) return json(res, 404, { error: "not found" });
       return send(res, 200, TYPES[extname(file)] || "application/octet-stream", readFileSync15(file));
     } catch (e) {
       return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
@@ -11119,11 +11519,169 @@ ${SET_USAGE}`);
     throw e;
   }
   io.out(`changed: ${done.written.join(", ")}`);
-  const model = buildAgentsModel(collectRepo(o.repo, { warn: () => void 0 }).snapshot);
+  const model = buildAgentRoster(collectRepo(o.repo, { warn: () => void 0 }).snapshot);
   for (const a of o.request.agents ?? []) {
     const now = model.agents.find((x) => x.id === a.id);
     if (now) io.out(`re-scan: ${now.id} \u2013 persona ${now.persona || "(none)"}`);
   }
+  return 0;
+}
+
+// src/groups.ts
+init_src();
+init_collect();
+init_identity_write();
+var GROUPS_USAGE = `Usage:
+  crafthall groups list                                  the saved groups, their agents and the ungrouped agents
+  crafthall groups add <name> [--color <c>] [agent\u2026]     a new group, optionally with its first agents
+  crafthall groups rename <group-id> <name>              a new name (the id never changes)
+  crafthall groups color <group-id> <color>              a new color: ${GROUP_COLORS.join(", ")}
+  crafthall groups move <agent\u2026> --to <group-id|ungrouped>
+                                                         move agents into a group, or out of every group
+  crafthall groups up <group-id> | down <group-id>       move a group one place up or down (the order on the map)
+  crafthall groups delete <group-id>                     remove a group; its agents become ungrouped
+Options: --repo <path> (default: this folder), --yes (apply without asking).
+
+Shows the diff first and changes ${GROUPS_FILE} only after you confirm (or with --yes); without a terminal and
+without --yes nothing changes. ${GROUPS_CLAIM.replace(/`/g, "")} ${COMMIT_FIRST}`;
+function parseGroupsArgs(argv) {
+  const o = { cmd: "groups", repo: ".", yes: false };
+  const pos = [];
+  let color;
+  let to;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const value = (name) => (argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[++i] : void 0) ?? void (o.error = `${name} needs a value`);
+    if (a === "--yes") o.yes = true;
+    else if (a === "--repo") o.repo = value("--repo") ?? o.repo;
+    else if (a === "--color") color = value("--color");
+    else if (a === "--to") to = value("--to");
+    else if (a.startsWith("-")) return { ...o, error: `unknown option ${a}` };
+    else pos.push(a);
+    if (o.error) return o;
+  }
+  const [verb, ...rest] = pos;
+  const need = (n, what) => rest.length === n ? void 0 : `crafthall groups ${verb} needs ${what}`;
+  const only = (flag, name, verbs) => flag !== void 0 && !verbs.includes(verb) ? `${name} is only for groups ${verbs.join(" / ")}` : void 0;
+  const misplaced = only(color, "--color", ["add"]) ?? only(to, "--to", ["move"]);
+  if (misplaced) return { ...o, error: misplaced };
+  let error;
+  switch (verb) {
+    case "list":
+      error = need(0, "no arguments");
+      o.op = { op: "list" };
+      break;
+    case "add":
+      error = rest.length ? void 0 : "crafthall groups add needs a name";
+      o.op = { op: "add", name: rest[0] ?? "", ...color !== void 0 ? { color } : {}, agents: rest.slice(1) };
+      break;
+    case "rename":
+      error = need(2, "a group id and a name (quote a name with spaces)");
+      o.op = { op: "rename", id: rest[0] ?? "", name: rest[1] ?? "" };
+      break;
+    case "color":
+      error = need(2, "a group id and a color");
+      o.op = { op: "color", id: rest[0] ?? "", color: rest[1] ?? "" };
+      break;
+    case "move":
+      error = !rest.length ? "crafthall groups move needs at least one agent id" : to === void 0 ? "crafthall groups move needs --to <group-id|ungrouped>" : void 0;
+      o.op = { op: "move", agents: rest, to: to === "ungrouped" ? null : to ?? null };
+      break;
+    case "up":
+    case "down":
+    case "delete":
+      error = need(1, "a group id");
+      o.op = { op: verb, id: rest[0] ?? "" };
+      break;
+    default:
+      error = verb ? `unknown groups command "${verb}"` : "crafthall groups needs a command";
+  }
+  return error ? { ...o, error, op: void 0 } : o;
+}
+function currentDoc(repo) {
+  const text2 = repoGroupsText(repo);
+  if (text2 === void 0) return emptyGroups();
+  const { doc, problems } = parseGroups(text2);
+  if (!doc) throw new WriteRefused("bad-request", `${GROUPS_FILE} cannot be read (${problems.map((p) => p.message).join("; ")}); fix or remove it first`);
+  return doc;
+}
+function nextDoc(doc, op) {
+  switch (op.op) {
+    case "add": {
+      const r = createGroup(doc, { name: op.name, ...op.color !== void 0 ? { color: groupColor(op.color) } : {}, agents: op.agents });
+      return { doc: r.doc, summary: `New group ${r.id}${op.agents.length ? ` with ${op.agents.join(", ")}` : ""}` };
+    }
+    case "rename":
+      return { doc: updateGroup(doc, op.id, { name: op.name }), summary: `${op.id} renamed to ${op.name.trim()}` };
+    case "color":
+      return { doc: updateGroup(doc, op.id, { color: groupColor(op.color) }), summary: `${op.id} is now ${op.color}` };
+    case "move":
+      return { doc: assignAgents(doc, op.agents, op.to), summary: `${op.agents.join(", ")} \u2192 ${op.to ?? "ungrouped"}` };
+    case "up":
+    case "down":
+      return { doc: moveGroup(doc, op.id, op.op === "up" ? -1 : 1), summary: `${op.id} moved ${op.op}` };
+    case "delete":
+      return { doc: deleteGroup(doc, op.id), summary: `${op.id} deleted; its agents are ungrouped` };
+  }
+}
+function list2(repo, io) {
+  const ids = buildAgentRoster(collectRepo(repo, { warn: () => void 0 }).snapshot).agents.map((a) => a.id);
+  const r = resolveGroups(repoGroupsText(repo), ids);
+  if (r.source === "none") io.out(`No saved groups (${GROUPS_FILE} does not exist). ${ids.length} agent${ids.length === 1 ? "" : "s"}, all ungrouped.`);
+  for (const g of r.groups) io.out(`${g.id}  ${g.name}  (${g.color}): ${g.agentIds.length ? g.agentIds.join(", ") : "no agents"}${g.missing.length ? `  [no agent file: ${g.missing.join(", ")}]` : ""}`);
+  if (r.source !== "none") io.out(`ungrouped: ${r.ungrouped.length ? r.ungrouped.join(", ") : "none"}`);
+  for (const p of r.problems.filter((x) => x.code !== "missing-agent")) io.err(`crafthall: ${p.message}`);
+  return r.source === "invalid" ? 1 : 0;
+}
+var refusal = (io, e) => {
+  if (e instanceof WriteRefused) {
+    io.err(`crafthall: nothing changed \u2013 ${e.message}`);
+    return e.code === "bad-request" || e.code === "not-writable-key" ? 2 : 1;
+  }
+  if (e instanceof GroupEditError) {
+    io.err(`crafthall: nothing changed \u2013 ${e.message}`);
+    return 2;
+  }
+  throw e;
+};
+async function runGroups(o, io) {
+  if (o.error || !o.op) {
+    io.err(`crafthall: ${o.error ?? "crafthall groups needs a command"}
+
+${GROUPS_USAGE}`);
+    return 2;
+  }
+  if (o.op.op === "list") return list2(o.repo, io);
+  let plan;
+  let next;
+  try {
+    next = nextDoc(currentDoc(o.repo), o.op);
+    plan = planGroups(o.repo, { doc: next.doc });
+  } catch (e) {
+    return refusal(io, e);
+  }
+  io.out(next.summary);
+  io.out(plan.changes[0].diff);
+  for (const w of plan.warnings) io.err(`crafthall: warning \u2013 ${w}`);
+  io.out(GROUPS_CLAIM.replace(/`/g, ""));
+  if (!o.yes) {
+    if (!io.interactive) {
+      io.err("crafthall: nothing changed \u2013 rerun with --yes to apply this diff.");
+      return 1;
+    }
+    const a = (await io.ask("Apply this change? [y/N] ")).trim().toLowerCase();
+    if (a !== "y" && a !== "yes") {
+      io.err("crafthall: nothing changed.");
+      return 1;
+    }
+  }
+  try {
+    const done = applyGroups(o.repo, { doc: next.doc, hashes: { [GROUPS_FILE]: plan.changes[0].hash } });
+    io.out(`${done.created ? "created" : "changed"}: ${done.written.join(", ")}`);
+  } catch (e) {
+    return refusal(io, e);
+  }
+  list2(o.repo, { ...io, err: () => void 0 });
   return 0;
 }
 
@@ -11133,7 +11691,7 @@ var runLogin = () => 2;
 var runLogout = () => 2;
 
 // src/cli.ts
-var VERSION = true ? "0.7.0+a8030324" : "0.0.0-dev";
+var VERSION = true ? "0.8.0+e8dde4e8" : "0.0.0-dev";
 var CHANNEL = true ? "public" : "dev";
 var VERSION_LABEL = `${VERSION} (${CHANNEL} channel)`;
 var STAMP = readBuildStamp(fileURLToPath2(new URL("./build-stamp.json", import.meta.url)));
@@ -11178,7 +11736,7 @@ async function runCompare(o) {
 }
 function runPrReport(o) {
   const read = (f) => {
-    if (!f || !existsSync16(f)) return null;
+    if (!f || !existsSync17(f)) return null;
     try {
       return JSON.parse(readFileSync16(f, "utf8"));
     } catch {
@@ -11367,6 +11925,21 @@ async function main() {
       }
     };
     return runSet(parseSet(process.argv.slice(3)), { out, err, interactive: !!process.stdin.isTTY, ask });
+  }
+  if (process.argv[2] === "groups") {
+    if (process.argv.includes("--help") || process.argv.includes("-h")) {
+      out(GROUPS_USAGE);
+      return 0;
+    }
+    const ask = async (q) => {
+      const rl = createInterface2({ input: process.stdin, output: process.stderr });
+      try {
+        return await rl.question(q);
+      } finally {
+        rl.close();
+      }
+    };
+    return runGroups(parseGroupsArgs(process.argv.slice(3)), { out, err, interactive: !!process.stdin.isTTY, ask });
   }
   if (process.argv[2] === "fix-done") {
     if (process.argv.includes("--help") || process.argv.includes("-h")) {

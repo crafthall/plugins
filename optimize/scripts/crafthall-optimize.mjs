@@ -2819,6 +2819,11 @@ var COMMANDS = [
   },
   { path: ["report"], usage: "report <record.json|id> [--redact] [--json]", summary: "Re-print a stored comparison record; --redact gives a share-safe copy", plannedIn: null }
 ];
+function groupSubcommands(argv) {
+  const [first, second] = argv;
+  const subs = COMMANDS.filter((c) => c.path.length > 1 && c.path[0] === first).map((c) => c.path[1]);
+  return subs.length && (second === void 0 || second.startsWith("-")) ? subs : void 0;
+}
 function matchCommand(argv) {
   return [...COMMANDS].sort((a, b) => b.path.length - a.path.length).find((c) => c.path.every((w, i) => argv[i] === w));
 }
@@ -2828,7 +2833,7 @@ var PRODUCT_NAME = "Crafthall Optimize";
 var PLUGIN_ID = "crafthall-optimize";
 var COMMAND_PREFIX = `/${PLUGIN_ID}:`;
 var BIN_NAME = "crafthall-optimize";
-var CLI_VERSION = "0.7.0";
+var CLI_VERSION = "0.8.0";
 var RELEASE_LABEL = "beta";
 var DISPLAY_VERSION = RELEASE_LABEL ? `${CLI_VERSION} ${RELEASE_LABEL}` : CLI_VERSION;
 var REPO_URL = "https://github.com/crafthall/optimize";
@@ -2896,7 +2901,9 @@ function parse(args, options2) {
   try {
     return parseArgs({ args: [...args], options: options2, allowPositionals: true, strict: true });
   } catch (e) {
-    throw new UsageError(e instanceof Error ? e.message.replace(/\. To specify a positional argument.*$/s, "") : String(e));
+    const msg = e instanceof Error ? e.message.replace(/\. To specify a positional argument.*$/s, "") : String(e);
+    const unknown = /^Unknown option '([^']+)'/.exec(msg);
+    throw new UsageError(unknown ? `unknown option "${unknown[1]}". Run \`${BIN} --help\`.` : msg);
   }
 }
 function guarded(io2, body) {
@@ -3818,6 +3825,11 @@ function run(argv, io2, deps2) {
     return EXIT.ok;
   }
   const command = matchCommand(argv);
+  const subs = command ? void 0 : groupSubcommands(argv);
+  if (subs) {
+    io2.err(`${BIN_NAME}: "${first}" needs a subcommand: ${subs.join(", ")}. Run \`${BIN_NAME} --help\`.`);
+    return EXIT.usage;
+  }
   if (!command) {
     io2.err(`${BIN_NAME}: unknown ${first.startsWith("-") ? "option" : "command"} "${first}". Run \`${BIN_NAME} --help\`.`);
     return EXIT.usage;

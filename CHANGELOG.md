@@ -2,6 +2,17 @@
 
 Every release of the Crafthall plugin and command-line client, newest first.
 
+## 0.8.0 – 2026-12-03
+
+- Crafthall 0.8.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.8.0, released together.
+- Start without the plugin: `npx crafthall --open` in your workspace opens the agent map (Node.js 20+); `npx crafthall` prints the text report. The README and crafthall.dev lead with it, show the Metabase agent map as the first example, and explain the plugin and the MCP server (`claude mcp add crafthall -- npx -y crafthall mcp`) as separate options.
+- Four new offline skill checks on your SKILL.md files (25 → 29 rules): description too long or too short, vague trigger (off by default), triggers that collide between skills, and an oversized SKILL.md with no referenced file.
+- Agent groups from the terminal: `crafthall groups list | add | rename | color | move | up | down | delete`, with a diff first and `--yes` or a confirmation.
+- A calmer Review: the severity pills are the filter, no Fix all for a single hint, one Expand / Collapse toggle and the checks that found something first.
+- Every write in the dashboard (rename, ignore, Focus, Turn on Canon, Draft pages with Claude, upkeep pause / resume) ends in one clear outcome – success only after the file is written and re-read, otherwise an error with its cause and a diagnostic ID.
+- Report failed fix stays on the Overview and the Review after the page reloads following Claude's report.
+- Fixes: the Workflow view keeps the path when an agent file names the next step; a Product launch task whose status starts with "done" counts as done; `crafthall doctor` finds Claude Code's npm shim on Windows, also in folders with spaces; Optimize CLI names a command group's subcommands and reports unknown options in its own words.
+
 ## 0.7.0 – 2026-12-02
 
 - Crafthall 0.7.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.7.0, released together.

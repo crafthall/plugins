@@ -1,4 +1,4 @@
-# Crafthall: agent team check for pull requests (opt-in, informational).
+# Crafthall: agents check for pull requests (opt-in, informational).
 #
 # Copy this file to .github/workflows/crafthall-pr.yml in your repository. When a pull request changes an agent,
 # skill or team instruction, the job summary lists the findings the pull request adds and the ones it resolves, with
@@ -42,7 +42,7 @@ concurrency:
 
 jobs:
   team-check:
-    name: Agent team (informational)
+    name: Agents (informational)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

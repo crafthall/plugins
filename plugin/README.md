@@ -4,7 +4,43 @@
 Crafthall checks your `.claude/agents`, skills and `CLAUDE.md` and shows what to fix first – each hint with its file,
 line and fix. It runs on your machine and sends nothing.
 
+## Open your agent map
+
+Run this in your workspace folder – the folder that holds `.claude/` and `CLAUDE.md`:
+
+```bash
+npx crafthall --open
+```
+
+You need Node.js 20 or newer; there is nothing to install first and no account. Crafthall checks the workspace on your
+machine, prints the verdict in the terminal and opens your agent map in the browser: a page served from your machine on
+`127.0.0.1` with the health score, who hands work to whom and every hint with its file, line and fix. Ctrl+C stops the
+page. For the text report in the terminal only, run `npx crafthall`.
+
 ![Crafthall's health dashboard for five demo agents: the verdict "2 things to improve", a health score of 78 out of 100, and the top findings with file, line and fix](assets/dashboard.png)
+
+- **One command, nothing leaves your machine.** No account and no telemetry; the check makes no network request.
+- **Same files, same verdict.** Deterministic text rules, not a language model: the same files with the same Crafthall
+  version always give the same result.
+- **See what your fix changed.** Save a check, fix, compare ([Before and after](#first-run)):
+  `9 issues before → 5 now (fixed 4, new 0, still there 5, moved 0)`.
+
+## Example: Metabase's agents
+
+[![The Agents Map of metabase/metabase: 11 backend expert agents and the handoffs between them](assets/metabase-agents-map.png)](https://crafthall.dev/samples/metabase/)
+
+A public-repository snapshot: [`metabase/metabase`](https://github.com/metabase/metabase/tree/37e608eb96f20f54addac3cf84e13f0598819f5a)
+at commit `37e608e`. Crafthall finds **11 agents, 16 handoffs and 25 skills**, a health score of 97 and no conflicts.
+One handoff to look at: `transforms-backend-expert` hands driver DDL changes to `drivers-and-sync-backend-expert`, whose
+file never names it back, so the receiver has no contract for what arrives (`.claude/agents/transforms-backend-expert.md:83`).
+[Read the Metabase report](https://crafthall.dev/samples/metabase/) – every hint checked at its line – or the
+[other sample reports](https://crafthall.dev/samples/).
+
+**See your own agent map:** run `npx crafthall --open` in your workspace folder.
+
+## Use inside Claude Code
+
+The Claude Code plugin gives you the same check and dashboard inside your Claude Code session.
 
 <!-- hq-install:begin (generated from scripts/install-text.mjs – edit there) -->
 One command (Claude Code 2.1.292 or newer – check with `claude --version`):
@@ -25,14 +61,18 @@ claude plugin install crafthall@crafthall
 ```
 <!-- hq-install:end -->
 
-- **One command, nothing leaves your machine.** No account and no telemetry; the check makes no network request.
-- **Same files, same verdict.** Deterministic text rules, not a language model: the same files with the same Crafthall
-  version always give the same result.
-- **See what your fix changed.** Save a check, fix, compare ([Before and after](#first-run)):
-  `9 issues before → 5 now (fixed 4, new 0, still there 5, moved 0)`.
+What the plugin adds to the terminal command:
+
+- **Fixes in your session.** In the dashboard opened with `npx crafthall --open`, the fix buttons copy a prompt for you
+  to paste into Claude Code. Opened with `/crafthall:open`, they send the fix to Claude in the same session, and you
+  review each edit before it is applied.
+- **Slash commands:** `/crafthall:open`, `/crafthall:open --report`, `/crafthall:doctor`, and the Optimize and Canon
+  commands.
+- **The MCP tool, registered for you:** Claude and your agents can call `check_agents`. Without the plugin, register it
+  yourself ([MCP server without the plugin](#mcp-server-without-the-plugin)).
 
 Website: **[crafthall.dev](https://crafthall.dev)** – every check below has its own page there, with a real example, the
-plugin's output on it and the fix. Crafthall Optimize and Crafthall Canon are included in the same install
+plugin's output on it and the fix. Crafthall Optimize and Crafthall Canon are included in the plugin
 ([details](#optimize-and-canon-included)).
 
 ## What it checks
@@ -40,8 +80,8 @@ plugin's output on it and the fix. Crafthall Optimize and Crafthall Canon are in
 Crafthall reads the files that define your agents: `.claude/agents/**/*.md` (subfolders too), `.claude/skills/*/SKILL.md`, `CLAUDE.md`
 and shared docs, plus the rest of the Claude Code setup: `.claude/settings.json` (with its hooks; `.claude/settings.local.json`
 only when the repository tracks it), `.mcp.json` and `.claude/commands/`. Secret values in those files (`env`,
-`headers`, tokens) are replaced before any check reads them, so a hint names the key, never the value. It then runs 23
-checks on your machine. Eight look for definition errors in single files (broken references and broken frontmatter in
+`headers`, tokens) are replaced before any check reads them, so a hint names the key, never the value. It then runs 26
+checks on your machine. Eleven look for definition errors in single files (broken references and broken frontmatter in
 command files too):
 
 | Check | What it finds |
@@ -54,6 +94,9 @@ command files too):
 | [Broken frontmatter](https://crafthall.dev/checks/invalid-frontmatter/) | The frontmatter block is not closed, or one of its lines is not valid YAML, so Claude Code reads no fields from it. |
 | [Unknown tool](https://crafthall.dev/checks/unknown-tool/) | A `tools:` entry is not a Claude Code tool or an MCP tool. A near miss, such as `Edti`, is flagged as a typo. |
 | [Skill name that does not resolve](https://crafthall.dev/checks/unresolved-skill/) | An agent or shared file tells Claude to run a skill by a name no project skill, command or built-in answers to. Plugin and personal skills are never reported as broken. |
+| [Skill description cut or too short](https://crafthall.dev/checks/skill-description-length/) | A skill's description plus `when_to_use` is over the 1,536 characters Claude Code keeps in the skill listing, so the end is cut, or it is too short to say what the skill does. |
+| [Two skills with the same trigger](https://crafthall.dev/checks/skill-trigger-collision/) | Two skills have near-duplicate descriptions, so Claude cannot tell which one a request is for. |
+| [Oversized SKILL.md](https://crafthall.dev/checks/skill-oversized/) | A SKILL.md body is over 500 lines and links no supporting file, so all of it loads every time the skill runs. |
 
 Six check the rest of the setup against the Claude Code docs:
 
@@ -71,7 +114,7 @@ Nine read all agents at once. They work from the wording of the files, so treat 
 | Check | What it finds |
 |---|---|
 | [Conflicting directive](https://crafthall.dev/checks/conflicting-directive/) | Two files give opposite instructions on the same policy. |
-| [Cross-group boundary unclear](https://crafthall.dev/checks/cross-team-boundary/) | Files disagree on which agents one group may borrow from another, and for what. |
+| [Cross-group boundary unclear](https://crafthall.dev/checks/cross-group-boundary/) | Files disagree on which agents one group may borrow from another, and for what. |
 | [One-way handoff](https://crafthall.dev/checks/one-way-handoff/) | An agent hands work to another agent whose file never mentions it. |
 | [Handoff file path does not match](https://crafthall.dev/checks/handoff-path-mismatch/) | One agent saves a file at one path and the agent that reads it looks at another, or writes into a folder nothing reads. |
 | [No boundaries defined](https://crafthall.dev/checks/missing-boundaries/) | The agent file never says what the agent must not do. |
@@ -80,8 +123,9 @@ Nine read all agents at once. They work from the wording of the files, so treat 
 | [Failing tests may be skipped or retried](https://crafthall.dev/checks/flaky-test-loophole/) | A file allows skipping, disabling, retrying or sleeping around failing tests. |
 | [Nobody delegates to this agent](https://crafthall.dev/checks/orphan-agent/) | No other agent, skill or shared document names the agent, so nothing sends it work. It was off at first and came back after a re-test on 10 public repos where 9 of its 15 hints held up (60%) – a small sample, most of it from one repo, so check each hint. |
 
-Two more checks – overlapping responsibilities and unclear when to use the agent – are off in this release: in
-testing on public repos too few of their hints held up. The output lists them under "Not
+Three more checks – overlapping responsibilities, unclear when to use the agent and unclear when to use the skill – are
+off in this release: in testing on public repos too few of their hints held up (the skill check uses the same test as
+the agent check and stays off until it is measured on its own). The output lists them under "Not
 checked".
 
 The dashboard also shows a gap check (can your agents do an assignment you describe, and which capability is
@@ -112,21 +156,36 @@ docs check and skills (`/crafthall:canon-check`; skills `project-init`, `bootstr
 
 You need [Claude Code](https://code.claude.com) and Node.js 20 or newer. Installing downloads Crafthall from GitHub, both the
 plugin and the terminal client (npx with git). After that, the check itself needs no network.
-Something does not start? Run `/crafthall:doctor` in Claude Code (or `npx github:crafthall/plugins doctor`) and see
+Something does not start? Run `/crafthall:doctor` in Claude Code (or `npx crafthall doctor`) and see
 [Troubleshooting](#troubleshooting).
 
 ### Claude Code plugin
 
-The one command is at the [top of this page](#crafthall). `claude plugin list` should then show the plugin.
+The one command is in [Use inside Claude Code](#use-inside-claude-code). `claude plugin list` should then show the plugin.
 
-### Without Claude Code (npx from GitHub)
+### Without Claude Code (npm)
 
 ```bash
-npx github:crafthall/plugins
+npx crafthall --open
 ```
 
-Run it in the repository you want to check, or pass a path. `--help` lists every option. npx fetches the latest
-release from this repository (it needs `git`); add `#v<version>` to pin one. Crafthall is not on the npm registry yet.
+Run it in the repository you want to check, or pass a path (`npx crafthall <path> --open`). Without `--open` it prints
+the text report only. `--help` lists every option. To pin a version, use `npx crafthall@<version>`; the same client is on
+GitHub as `npx github:crafthall/plugins` (it needs `git`; add `#v<version>` to pin one).
+
+### MCP server without the plugin
+
+The plugin registers Crafthall's MCP server for you. Running `npx crafthall --open` does not: the dashboard alone adds no
+MCP tool to Claude Code. To give Claude Code the tool without the plugin, register the standalone stdio server in your
+workspace:
+
+```bash
+claude mcp add crafthall -- npx -y crafthall mcp
+```
+
+Then check that it is there: `claude mcp list` shows `crafthall` as connected, and in a new Claude Code session `/mcp`
+lists the server with the tool `check_agents`. Use `--scope user` to register it for every workspace, and
+`claude mcp remove crafthall` to remove it.
 
 ## First run
 
@@ -154,7 +213,7 @@ To see the text report in the chat instead, run `/crafthall:open --report`: Craf
 then Claude offers to apply the first fix. The plugin tells Claude to show you the exact edit first and to change the
 file only after you say yes; your Claude Code permission settings apply as well. Review each edit before you accept it.
 
-From the terminal the same steps are `npx github:crafthall/plugins --open` (the dashboard) and `npx github:crafthall/plugins` (the report). Press Ctrl+C to stop
+From the terminal the same steps are `npx crafthall --open` (the dashboard) and `npx crafthall` (the report). Press Ctrl+C to stop
 the page.
 
 **More in Claude Code**
@@ -163,14 +222,14 @@ the page.
   Code session; tick hints and use **Fix selected**, or use **Fix this** on one hint. The page shows "Claude is fixing…"
   and blocks a second request until Claude reports back, then runs the check again. Each edit follows your Claude Code
   permission settings; review each edit before you accept it. Without a Claude Code session behind the page (for
-  example `npx github:crafthall/plugins --open` in a terminal), the buttons copy a prompt to paste into Claude Code instead. This
+  example `npx crafthall --open` in a terminal), the buttons copy a prompt to paste into Claude Code instead. This
   uses Claude Code's messages between sessions (Claude Code 2.1.224 or later).
-- **Assistant hints (on by default in the report).** After every check with `--report`, `/crafthall:open` asks Claude to review the same files, and the documents
-  they point to, once with a fixed, versioned prompt and with read-only tools. The extra hints are labelled "Assistant
-  hints" and are never counted in Crafthall's verdict. They are written by a language model, so they can be wrong. They
-  run in your Claude Code session and count against your own Claude plan or API usage. To skip them, run
-  `/crafthall:open --report --no-assistant`.
-- **MCP tool.** The plugin adds a local MCP tool, `check_agent_team`, so Claude and your agents can run the check without a
+- **Assistant hints (off unless you ask).** With `/crafthall:open --report --assistant`, or when you say yes to the offer
+  under the report, Claude reviews the same files, and the documents they point to, once with a fixed, versioned prompt
+  and with read-only tools. The extra hints are labelled "Assistant hints" and are never counted in Crafthall's
+  verdict. They are written by a language model, so they can be wrong. They run in your Claude Code session and count
+  against your own Claude plan or API usage. Without `--assistant` or that yes, no assistant review runs.
+- **MCP tool.** The plugin adds a local MCP tool, `check_agents`, so Claude and your agents can run the check without a
   shell prompt.
 
 **Try it on the demo agents.** The plugin ships five synthetic agents of a made-up company (with a few
@@ -187,17 +246,17 @@ works the same way.
 
 1. `/crafthall:open` – the dashboard: health score, Agents Map, agent directory and every hint on a local page.
 2. `/crafthall:open --report` – the verdict and the top hints with file and line in the chat, then Claude offers the first fix.
-3. "Run the agents check and fix the first hint" – Claude uses the MCP tool `check_agent_team`, shows the edit and
+3. "Run the agents check and fix the first hint" – Claude uses the MCP tool `check_agents`, shows the edit and
    changes the file only after you say yes.
-4. `/crafthall:open --report --all --no-assistant` – every hint in the chat, Crafthall's own checks only.
+4. `/crafthall:open --report --all` – every hint in the chat, Crafthall's own checks only (add `--assistant` for the assistant hints).
 
 **Before and after.** To see what a fix changed, save a check, fix the files and compare:
 
 ```bash
-npx github:crafthall/plugins --save-check before.json
+npx crafthall --save-check before.json
 # fix the files, then:
-npx github:crafthall/plugins --save-check after.json
-npx github:crafthall/plugins compare before.json after.json
+npx crafthall --save-check after.json
+npx crafthall compare before.json after.json
 ```
 
 **Pull requests (GitHub Actions, opt-in).** To see what a pull request does to your agents before you merge it,
@@ -216,7 +275,7 @@ first agent of the repository (no baseline), or two checks that cannot be compar
 - It needs Crafthall 0.5.0 or later (`crafthall pr-report`); the workflow pins the release tag, so change the
   tag in the file to move to a newer release.
 
-**README badge.** Show your agents' verdict in your README: `npx github:crafthall/plugins --badge` writes
+**README badge.** Show your agents' verdict in your README: `npx crafthall --badge` writes
 `.github/crafthall.svg` (made on your machine, nothing sent) and prints the Markdown line to paste: the badge
 image, linked to `https://crafthall.dev/`. Commit the file and run `--badge` again to refresh it. When the verdict is OK, the dashboard's **Get badge** shows the same line.
 
@@ -230,7 +289,7 @@ web or in other apps: it reads your local repository and runs `node`.
 
 | | Where it runs | What leaves your machine |
 |---|---|---|
-| All 23 checks, the gap check and the bench (CLI, plugin, MCP tool, local page) | on your machine | nothing |
+| All 26 checks, the gap check and the bench (CLI, plugin, MCP tool, local page) | on your machine | nothing |
 | The dashboard (local page) | a server on `127.0.0.1`, on your machine | nothing; the page talks only to that local server |
 | Before and after (`--save-check`, `compare`) | on your machine | nothing; the file goes where you save it |
 | README badge (`--badge`, Get badge on the dashboard): an SVG of the verdict and score for your README | on your machine | nothing; the file goes into your repository (`.github/crafthall.svg` or the file you name) |
@@ -293,12 +352,12 @@ Optimize commands run `node <plugin>/scripts/crafthall-optimize.mjs` and `/craft
 - **What it writes:** nothing in your repository, unless you ask for it with `--save-check <file>` or `--badge [file.svg]`. The plugin's
   welcome line writes one empty marker file in Claude Code's data folder for the plugin, so it shows only once.
 - **Inside Claude Code:** `/crafthall:open` runs in your Claude Code session. As with any command there, its output
-  (the verdict and hints, which quote lines from your files) and the assistant hints (Claude reads the same files and
-  the documents they point to) go to the model your Claude Code uses, under your own agreement with that model
-  provider. Crafthall's code sends them to no one else. For a run that involves no model, use `npx github:crafthall/plugins` in
-  a terminal. `--no-assistant` skips the assistant hints, but the verdict and hints still pass through your Claude
-  Code session.
-- **Downloads:** installing the plugin fetches it from GitHub, and `npx github:crafthall/plugins` fetches this repository from GitHub. Those services
+  (the verdict and hints, which quote lines from your files) and, if you ask for them, the assistant hints (Claude reads the same
+  files and the documents they point to) go to the model your Claude Code uses, under your own agreement with that model
+  provider. Crafthall's code sends them to no one else. For a run that involves no model, use `npx crafthall` in
+  a terminal. The assistant hints run only with `--assistant` or your yes; the verdict and hints still pass through your
+  Claude Code session.
+- **Downloads:** installing the plugin fetches it from GitHub, and `npx crafthall` fetches the package from the npm registry (`npx github:crafthall/plugins` fetches this repository from GitHub). Those services
   apply their own terms.
 
 ## Licence
@@ -328,7 +387,7 @@ Start with the prerequisite check. It reads nothing in your repository, sends no
 missing piece:
 
 ```bash
-npx github:crafthall/plugins doctor
+npx crafthall doctor
 ```
 
 Inside Claude Code: `/crafthall:doctor`. It checks Node.js 20 or newer, Git on PATH and, in the plugin, the
@@ -353,14 +412,14 @@ start-up check also needs), or run everything inside WSL – then install Node.j
 Paths with spaces are fine. Restart Claude Code after installing Node.js or Git so it sees the new PATH.
 
 **Install errors.** The one-command install reports an unknown marketplace: run the two-command install above, which
-adds `crafthall/plugins` first. `npx github:crafthall/plugins` fails to download: it needs `git` on PATH and access to
-github.com; behind a proxy, set `HTTPS_PROXY` for npm and git. `claude plugin list` shows whether the plugin is
+adds `crafthall/plugins` first. `npx crafthall` fails to download: it needs access to the npm registry (and, for
+`npx github:crafthall/plugins`, `git` on PATH and github.com); behind a proxy, set `HTTPS_PROXY` for npm and git. `claude plugin list` shows whether the plugin is
 installed and enabled.
 
 **The dashboard does not open.** `/crafthall:open` starts a small local server on `127.0.0.1` and prints
 `Dashboard: http://127.0.0.1:…`; open that address yourself if no browser started. It runs only while that Claude Code
 session runs, so open the command again in a new session. A port that is taken is skipped automatically. From a
-terminal: `npx github:crafthall/plugins --open` (Ctrl+C stops it; `--no-browser` prints the address only).
+terminal: `npx crafthall --open` (Ctrl+C stops it; `--no-browser` prints the address only).
 
 **Offline.** After install, every check runs on your machine and nothing is sent; Crafthall needs no network and
 no account. Only installing and updating download from GitHub.
@@ -377,7 +436,7 @@ calls or meetings. Issues are public.
 
 Please include:
 
-1. the version (`npx github:crafthall/plugins --version`, or the `Version` line of `claude plugin list`);
-2. what you ran (`/crafthall:open`, `--report`, the MCP tool `check_agent_team`) and the exit code;
+1. the version (`npx crafthall --version`, or the `Version` line of `claude plugin list`);
+2. what you ran (`/crafthall:open`, `--report`, the MCP tool `check_agents`) and the exit code;
 3. the output, with nothing private in it: no file contents you do not want to make public;
 4. what you expected instead.

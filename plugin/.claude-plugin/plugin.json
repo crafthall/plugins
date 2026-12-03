@@ -1,8 +1,8 @@
 {
   "name": "crafthall",
   "displayName": "Crafthall",
-  "version": "0.7.0",
-  "description": "Is your Claude Code agent setup OK, and what should you fix first? /crafthall:open checks your agents, skills, CLAUDE.md, settings, hooks and .mcp.json, then shows a verdict and each hint with file, line and fix. All 23 checks run on this machine: nothing is sent, no account. Includes Crafthall Optimize and Canon.",
+  "version": "0.8.0",
+  "description": "Is your Claude Code agent setup OK, and what should you fix first? /crafthall:open checks your agents, skills, CLAUDE.md, settings, hooks and .mcp.json, then shows a verdict and each hint with file, line and fix. All 26 checks run on this machine: nothing is sent, no account. Includes Crafthall Optimize and Canon.",
   "author": {
     "name": "Lukasz Pawelczak"
   },
