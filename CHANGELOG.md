@@ -2,6 +2,14 @@
 
 Every release of the Crafthall plugin and command-line client, newest first.
 
+## 0.10.0 – 2026-12-06
+
+- Crafthall 0.10.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.10.0, released together.
+- New: `/crafthall:create` – in a workspace without agents, say what you are building and get Claude Code setup files (agent files, skills, commands and the rules for every agent in `CLAUDE.md`); every file and the check of the result are shown before anything is written, nothing is written without your yes and no existing file is overwritten. `crafthall create --from <proposal.json>` does the file part from the terminal, and the dashboard's empty page shows the command.
+- Safer in a folder you do not trust: the check never reads through a link that leads out of the repository, a link to nothing or a folder named like a file no longer ends the scan, and git runs without the folder's own fsmonitor program; the check history refuses a linked folder.
+- Local dashboard: its session token goes only to the page this run opened, every response carries a content security policy, and a check is forwarded to a remote engine only after your yes; a remote engine address needs https.
+- Optimize: the plan shows each fixture's success command before you approve the run; the dashboard's usage analysis reads long session files and says when a file was too large to count.
+
 ## 0.9.0 – 2026-12-06
 
 - Crafthall 0.9.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.9.0, released together.

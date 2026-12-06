@@ -3077,7 +3077,7 @@ var PRODUCT_NAME = "Crafthall Optimize";
 var PLUGIN_ID = "crafthall-optimize";
 var COMMAND_PREFIX = `/${PLUGIN_ID}:`;
 var BIN_NAME = "crafthall-optimize";
-var CLI_VERSION = "0.9.0";
+var CLI_VERSION = "0.10.0";
 var RELEASE_LABEL = "beta";
 var DISPLAY_VERSION = RELEASE_LABEL ? `${CLI_VERSION} ${RELEASE_LABEL}` : CLI_VERSION;
 var REPO_URL = "https://github.com/crafthall/optimize";
@@ -3467,6 +3467,13 @@ function compareDisclosure(o) {
     agentMakesMoreCalls: true
   });
 }
+function checkCommandLines(fixtures) {
+  return [
+    "Commands that run on this machine (each fixture's success command, through your shell, after every run):",
+    ...fixtures.map((f) => `  ${f.name}: ${JSON.stringify(f.check)}`),
+    "  Read them before you approve: they come from the fixture files of this repository and run with your permissions."
+  ];
+}
 function aiUseLines(disclosure, digest) {
   return [
     'AI use (what "yes" approves):',
@@ -3662,7 +3669,7 @@ Use --auth api-key (runs with --bare), or pass --trust-fixture-config if you tru
   const digest = planDigest(approvedPlan, salt);
   const planLines = formatPlan(plan, { fixtures: fixtures.length, runsPerTask, maxRuns, labels, configuredModels, metric });
   const closing = planLines.at(-1) === MEASURING_QUALIFIER ? planLines.splice(-1) : [];
-  for (const l of [...planLines, ...aiUseLines(disclosure, digest), ...closing]) planOut(l);
+  for (const l of [...planLines, ...checkCommandLines(fixtures), ...aiUseLines(disclosure, digest), ...closing]) planOut(l);
   if (values["plan-only"]) {
     if (values.json) io2.out(JSON.stringify({ kind: "crafthall-optimize/plan", format: 2, plan, digest }, null, 2));
     say("Plan only: nothing was run and nothing was spent.");

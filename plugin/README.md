@@ -66,8 +66,12 @@ What the plugin adds to the terminal command:
 - **Fixes in your session.** In the dashboard opened with `npx crafthall --open`, the fix buttons copy a prompt for you
   to paste into Claude Code. Opened with `/crafthall:open`, they send the fix to Claude in the same session, and you
   review each edit before it is applied.
-- **Slash commands:** `/crafthall:open`, `/crafthall:open --report`, `/crafthall:doctor`, and the Optimize and Canon
-  commands.
+- **Slash commands:** `/crafthall:open`, `/crafthall:open --report`, `/crafthall:create`, `/crafthall:doctor`, and the
+  Optimize and Canon commands.
+- **A start for a workspace without agents.** `/crafthall:create` creates Claude Code setup files from a description:
+  you say what you are building, Claude drafts agent files, skills, commands and the rules for every agent in your
+  session, and Crafthall shows every file and the check of the result before anything is written
+  ([details](#start-a-workspace-without-agents)).
 - **The MCP tool, registered for you:** Claude and your agents can call `check_agents`. Without the plugin, register it
   yourself ([MCP server without the plugin](#mcp-server-without-the-plugin)).
 
@@ -391,6 +395,26 @@ through Claude Code's Bash tool; the MCP server `crafthall` is the same file (`c
 Optimize commands run `node <plugin>/scripts/crafthall-optimize.mjs` and `/crafthall:canon-check` runs
 `node <plugin>/scripts/hub.mjs check`.
 
+## Start a workspace without agents
+
+In a workspace that has no Claude Code agents yet, type `/crafthall:create` in Claude Code and say what you are
+building. Claude reads the workspace, asks at most three questions and drafts the setup in your session (that part
+uses your Claude plan, as any message does). Crafthall then turns the draft into files, without a model and without
+sending anything:
+
+- agent files in `.claude/agents/`, each with a job, its tools and its boundaries;
+- skills in `.claude/skills/` and commands in `.claude/commands/`, only where you will start something by name;
+- one agent group with a focus in `docs/crafthall/agents/groups.json`;
+- in `CLAUDE.md`, a marked section with the rules for every agent and the order the agents hand work on, as plain text.
+
+You see every file with the reason for it, and the result of Crafthall's check on them, before anything is written.
+Nothing is written without your yes, you can leave single files out, no existing file is overwritten (in an existing
+`CLAUDE.md` only Crafthall's own marked sections are added), nothing is committed, and the last line is the command that
+undoes it. Your description is not stored. The files are a starting point and they are yours: edit them freely.
+
+From a terminal, `npx crafthall create --from proposal.json` does the file part from a proposal you wrote yourself;
+`npx crafthall create --format` prints the shape. In a workspace that already has agents, the command changes nothing. Needs Crafthall 0.10.0 or later.
+
 ## What Crafthall does not do
 
 - It does not run, schedule or orchestrate agents. It reads the definitions and judges them.
@@ -400,7 +424,8 @@ Optimize commands run `node <plugin>/scripts/crafthall-optimize.mjs` and `/craft
 - Crafthall changes your files only after you see the diff and confirm, and only these: the `persona:` frontmatter
   key of an agent (and, only if you tick it, the "Your name is" line of the body); `docs/crafthall/agents/groups.json` (Agent
   Groups); `docs/crafthall/agents/ignore.json` (a hint marked "Not a problem"); its own marked Focus section of `CLAUDE.md`;
-  and the `upkeep:` key of a Canon hub README.
+  the `upkeep:` key of a Canon hub README; and, in a workspace without agents, the new setup files that
+  `/crafthall:create` showed you ([Start a workspace without agents](#start-a-workspace-without-agents)).
   Agent ids are never renamed; commit first, Crafthall does not back up your files. Fixes to the rest of an agent file
   stay yours: Claude makes them in your Claude Code session – after you say yes to the fix it offers in the chat, or
   after you click a fix button in the dashboard – and your Claude Code permission settings apply to every edit.
