@@ -78,7 +78,7 @@ function formatSection(version, hints) {
   return lines.join("\n");
 }
 var ASSISTANT_NOTE = "The assistant review ran because you asked for it; /crafthall:open --report runs without it, /crafthall:open --report --assistant runs it again.";
-var VERDICT = /^(OK – |\d+ things? to improve)/;
+var VERDICT = /^(No conflicts or broken handoffs|\d+ things? to improve)/;
 var RESULT = /^(Your result is stored for |Result page: not created)/;
 var LIST_HEADING = /^Issues: \d+ things? to improve/;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

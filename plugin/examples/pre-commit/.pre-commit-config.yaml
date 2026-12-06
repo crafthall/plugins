@@ -1,0 +1,11 @@
+# Crafthall with the pre-commit framework (https://pre-commit.com): merge this hook into your .pre-commit-config.yaml.
+# It runs only when a commit changes agent files, checks offline and blocks on a high hint (change --fail-on to tune).
+repos:
+  - repo: local
+    hooks:
+      - id: crafthall
+        name: Crafthall – check the Claude Code agents
+        entry: npx --yes github:crafthall/plugins#v0.9.0 . --fail-on high --format compact --no-history
+        language: system
+        files: (^|/)(\.claude/|CLAUDE(\.local)?\.md$|AGENTS\.md$|\.mcp\.json$)
+        pass_filenames: false

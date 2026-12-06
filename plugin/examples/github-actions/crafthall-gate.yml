@@ -1,0 +1,149 @@
+# Crafthall: agents gate for pull requests, plus code scanning (opt-in, blocking).
+#
+# Copy this file to .github/workflows/crafthall-gate.yml in your repository. It has two jobs:
+#
+# - gate (pull requests): like crafthall-pr.yml it compares the merge base with the pull request head and writes the
+#   new and resolved findings to the job summary, but it FAILS the check when the pull request adds a finding at or
+#   above CRAFTHALL_FAIL_ON (high by default; medium, low or never). Findings that were already there, or only moved,
+#   never block. A tool error is a warning, not a failed check. Each blocking finding is also an annotation on its line.
+# - code-scanning (pushes to the default branch): the whole check as SARIF, uploaded to GitHub code scanning, so the
+#   findings show in the Security tab with their file and line. Delete this job if you do not use code scanning.
+#
+# - Read-only for pull requests: `contents: read`, `pull_request` (never `pull_request_target`), no secrets. Only the
+#   code-scanning job, which runs on your own pushes, gets `security-events: write` to upload the SARIF file.
+# - The repository's files are read as data: nothing from it is installed or run. Crafthall comes from one pinned
+#   public release and runs outside the checkout. The check runs on the runner; nothing is sent anywhere but the SARIF
+#   upload to your own repository.
+# - Logs, summary, annotations and SARIF show rule, title, agent ids and locations only, never the instruction text.
+#
+# Needs Crafthall 0.9.0 or later (`--fail-on` and `--format sarif`). Update the tag below to move to a newer release.
+
+name: Crafthall agents gate
+
+on:
+  pull_request:
+    paths:
+      - '.claude/**'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - 'TEAM.md'
+      - '.mcp.json'
+      - 'docs/crafthall/agents/**'
+      - 'crafthall.config.json'
+  push:
+    branches: [main]
+    paths:
+      - '.claude/**'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - '.mcp.json'
+      - 'docs/crafthall/agents/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crafthall-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # One pinned public release, the same build everywhere.
+  CRAFTHALL: npx --yes github:crafthall/plugins#v0.9.0
+  # The lowest severity a new finding needs to fail the pull request: high, medium, low or never.
+  CRAFTHALL_FAIL_ON: high
+
+jobs:
+  gate:
+    name: Agents gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check out the pull request head (read as data)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Compare the merge base and the pull request head, then gate
+        shell: bash
+        run: |
+          # Only the report's gate decides the result: a scan or report error is a warning, never a failed check.
+          set +e +o pipefail -u
+          work="$RUNNER_TEMP/crafthall"
+          name="$(basename "$GITHUB_WORKSPACE")"
+          rm -rf "$work" && mkdir -p "$work/base"
+          git -C "$GITHUB_WORKSPACE" worktree prune
+          base_exit=missing
+          head_exit=missing
+          if base="$(git -C "$GITHUB_WORKSPACE" merge-base "$BASE_SHA" "$HEAD_SHA")" &&
+             git -C "$GITHUB_WORKSPACE" -c core.hooksPath=/dev/null worktree add --quiet --detach "$work/base/$name" "$base"; then
+            cd "$work"
+            $CRAFTHALL "$work/base/$name" --quiet --save-check "$work/base.json"; base_exit=$?
+          else
+            echo "::warning title=Crafthall::Could not check out the merge base of $BASE_SHA and $HEAD_SHA."
+          fi
+          cd "$work"
+          $CRAFTHALL "$GITHUB_WORKSPACE" --quiet --save-check "$work/head.json"; head_exit=$?
+          report="$($CRAFTHALL pr-report --base-exit "$base_exit" --head-exit "$head_exit" \
+            --before "$work/base.json" --after "$work/head.json" --summary "$GITHUB_STEP_SUMMARY" \
+            --fail-on "$CRAFTHALL_FAIL_ON")"
+          gate=$?
+          printf '%s\n' "$report"
+          # The gate failed only when the report says so (its "Crafthall gate" line); any other exit is a tool problem.
+          if [ "$gate" -eq 1 ] && printf '%s\n' "$report" | grep -q '^::error title=Crafthall gate::'; then exit 1; fi
+          if [ "$gate" -ne 0 ]; then echo "::warning title=Crafthall::The report could not be written (exit $gate)."; fi
+          exit 0
+
+  code-scanning:
+    name: Agents code scanning
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out (read as data)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Check the agents as SARIF
+        id: check
+        shell: bash
+        run: |
+          # Exit 0 or 1 = checked (the SARIF lists the findings); 3 = no agents (an empty log); else a tool error.
+          set +e -u
+          cd "$RUNNER_TEMP"
+          $CRAFTHALL "$GITHUB_WORKSPACE" --format sarif --fail-on never > "$RUNNER_TEMP/crafthall.sarif"
+          code=$?
+          if [ "$code" -eq 3 ]; then
+            echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Crafthall"}},"results":[]}]}' > "$RUNNER_TEMP/crafthall.sarif"
+          elif [ "$code" -ne 0 ]; then
+            echo "::warning title=Crafthall::The check failed (exit $code); nothing uploaded."
+            exit 0
+          fi
+          echo "upload=true" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload to code scanning
+        if: steps.check.outputs.upload == 'true'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/crafthall.sarif
+          category: crafthall

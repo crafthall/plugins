@@ -2,6 +2,18 @@
 
 Every release of the Crafthall plugin and command-line client, newest first.
 
+## 0.9.0 – 2026-12-06
+
+- Crafthall 0.9.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.9.0, released together.
+- Crafthall in CI: `--fail-on <severity>`, `--format sarif|github|compact`, GitHub annotations, a gate workflow example, pre-commit hook examples and a VS Code task with problem matchers.
+- New commands: `crafthall fix` applies certain offline fixes to mechanical findings with a diff first; `crafthall explain <rule>` shows the rule's docs, Claude Code's own baseline and its measured precision; `crafthall effective-config` shows what Claude Code really loads and what overrides what; `crafthall history` and `compare --since` read a local check history.
+- Rule config in `docs/crafthall/agents/config.json`: turn rules off, change their severity, exclude paths. Every hint shows its rule's precision; a new `invalid-agent-name` check (off by default) marks agent files Claude Code silently drops.
+- Actionable hints in the dashboard: Fix offline with a diff preview, Open in editor and a two-file view.
+- Tokens per agent and per skill on the Team Map and the agent profiles; cost in numbers in Scope and `--only <glob>`; Optimize reads usage across selected git worktrees and counts a request seen in two worktrees once.
+- Large teams: the agent map stays readable at 50+ agents – search, collapsible groups, a readable fit, and selecting a card no longer resets the view.
+- Crafthall Canon: `canon view` serves the hub on your machine and reloads it when a page changes; `canon build` writes it as one static HTML file; `canon propose` drafts the doc update for a change; `canon evidence` shows the test result behind each use case for the revision under review; `canon init --agents` writes rules for Codex, Cursor, GitHub Copilot and OpenCode.
+- Fixes: offline checks read every file (the 200-file limit is the engine's only); the broken-file-reference check understands declared outputs, optional reads and wrapped paths; the Overview no longer crashes in narrow windows; a blank finding title keeps its line in compact output.
+
 ## 0.8.0 – 2026-12-03
 
 - Crafthall 0.8.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.8.0, released together.

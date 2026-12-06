@@ -1,6 +1,6 @@
 {
   "name": "crafthall",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "description": "See your Claude Code agent map in one command: npx crafthall --open. Checks subagents, skills and CLAUDE.md – verdict first, each hint with file, line and fix. All 26 checks run on this machine: nothing is sent, no account.",
   "keywords": [

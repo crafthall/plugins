@@ -1,0 +1,26 @@
+#!/bin/sh
+# Crafthall pre-commit hook: checks the Claude Code agents before a commit that changes them, offline.
+# Install: copy to .git/hooks/pre-commit and make it executable (chmod +x), or point core.hooksPath at a folder
+# that holds it. Skip once: git commit --no-verify.
+#   CRAFTHALL          the command to run (default: the pinned public release through npx)
+#   CRAFTHALL_FAIL_ON  the lowest severity that blocks the commit: high (default), medium, low or never
+CRAFTHALL="${CRAFTHALL:-npx --yes github:crafthall/plugins#v0.9.0}"
+CRAFTHALL_FAIL_ON="${CRAFTHALL_FAIL_ON:-high}"
+
+# Only a commit that touches agent files is checked: agents, skills, commands, settings, CLAUDE.md, AGENTS.md, .mcp.json.
+changed="$(git diff --cached --name-only --diff-filter=ACMRD)"
+if ! printf '%s\n' "$changed" | grep -Eq '(^|/)(\.claude/|CLAUDE(\.local)?\.md$|AGENTS\.md$|\.mcp\.json$)'; then
+  exit 0
+fi
+
+root="$(git rev-parse --show-toplevel)" || exit 0
+# The check reads the working tree, which may hold unstaged edits too; the lines name each file and line.
+$CRAFTHALL "$root" --fail-on "$CRAFTHALL_FAIL_ON" --format compact --no-history
+status=$?
+if [ "$status" -eq 1 ]; then
+  echo "Crafthall: a hint at or above $CRAFTHALL_FAIL_ON blocks this commit (see above). Fix it, ignore it as not a problem, or commit with --no-verify." >&2
+  exit 1
+fi
+# 2 (usage) or 3 (nothing checked) never block a commit: the hook is a helper, not a gate.
+if [ "$status" -ne 0 ]; then echo "Crafthall: the check did not run (exit $status); the commit goes ahead." >&2; fi
+exit 0

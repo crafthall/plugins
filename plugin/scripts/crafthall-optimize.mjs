@@ -1327,7 +1327,7 @@ var TOKEN_COMPONENTS = [
   { key: "cacheRead", name: "cache read" },
   { key: "output", name: "output" }
 ];
-var modelPinKey = (arm, group2) => `${arm}/${group2}`;
+var modelPinKey = (arm, group3) => `${arm}/${group3}`;
 var modelPinKeyFor = (arm, configured) => modelPinKey(arm, JSON.stringify(configured ?? null));
 function isModelFallback(pins, key, model, planned) {
   const pinned = pins[key];
@@ -1651,6 +1651,8 @@ function contentChars(content) {
 }
 var KNOWN_TYPES = /* @__PURE__ */ new Set(["assistant", "user"]);
 var MODEL_ID2 = /^[A-Za-z0-9<][A-Za-z0-9._:@/\-[\]<>]{0,99}$/;
+var ATTRIBUTION_ID = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,99}$/;
+var attribution = (v) => typeof v === "string" && ATTRIBUTION_ID.test(v) ? v : null;
 function readSessionFields(jsonl, stats) {
   const out = { requests: [], toolResults: [], ttlSplit: false };
   const seen = /* @__PURE__ */ new Set();
@@ -1718,7 +1720,10 @@ function readSessionFields(jsonl, stats) {
         write1h: w1h,
         read: num(usage2["cache_read_input_tokens"]),
         output: num(usage2["output_tokens"]),
-        model: typeof model === "string" && MODEL_ID2.test(model) ? model : null
+        model: typeof model === "string" && MODEL_ID2.test(model) ? model : null,
+        agent: attribution(rec["attributionAgent"]),
+        skill: attribution(rec["attributionSkill"]),
+        key
       });
     } else if (Array.isArray(content)) {
       for (const b of content) {
@@ -2288,6 +2293,305 @@ function formatHypotheses(list) {
   return lines;
 }
 
+// ../../libs/crafthall-optimize-engine/src/provenance.ts
+var PROVENANCES = ["official", "derived", "estimate"];
+var SUMS = "sums of the per-request usage fields Claude Code recorded in your session files (deduplicated by request id)";
+var USAGE_PROVENANCE = [
+  { field: "totals", section: "Tokens by component", provenance: "derived", basis: SUMS },
+  { field: "byModel", section: "By model", provenance: "derived", basis: SUMS },
+  { field: "byDay", section: "By day (UTC)", provenance: "derived", basis: SUMS },
+  { field: "byRole", section: "Main conversation vs subagents", provenance: "derived", basis: SUMS },
+  { field: "topSessions", section: "Top sessions", provenance: "derived", basis: SUMS },
+  { field: "byAgent", section: "By agent", provenance: "derived", basis: `${SUMS}, grouped by the agent Claude Code recorded for each request (attributionAgent, or the subagent file's agent type)` },
+  { field: "bySkill", section: "By skill", provenance: "derived", basis: `${SUMS}, grouped by the skill Claude Code recorded for each request (attributionSkill)` },
+  { field: "checks", section: "Where the tokens go", provenance: "estimate", basis: "a model of which tokens each check is about (counted characters \xF7 characters per token for text the records do not count)" },
+  { field: "improvements", section: "How to improve", provenance: "estimate", basis: "the expected effect of each change, until compare measures it" },
+  { field: "limits", section: "Rate limits", provenance: "official", basis: "Claude Code's own rate_limits (used percentage and reset time), passed through unchanged; the repository's tokens beside them are derived" }
+];
+var LIMIT_WINDOWS = ["five_hour", "seven_day"];
+var WINDOW_MS = { five_hour: 5 * 36e5, seven_day: 7 * 864e5 };
+var WINDOW_NAME = { five_hour: "5-hour", seven_day: "7-day" };
+var RateLimitsError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "RateLimitsError";
+  }
+};
+function parseRateLimits(text) {
+  let json;
+  try {
+    json = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    throw new RateLimitsError("the --rate-limits file is not valid JSON");
+  }
+  const root = json && typeof json === "object" && !Array.isArray(json) ? json : null;
+  if (!root) throw new RateLimitsError("the --rate-limits file must be a JSON object");
+  const limits = root.rate_limits ?? root;
+  if (!limits || typeof limits !== "object" || Array.isArray(limits)) throw new RateLimitsError('"rate_limits" must be an object');
+  const out = [];
+  for (const window of LIMIT_WINDOWS) {
+    const w = limits[window];
+    if (w === void 0 || w === null) continue;
+    if (typeof w !== "object" || Array.isArray(w)) throw new RateLimitsError(`rate_limits.${window} must be an object`);
+    const { used_percentage: used, resets_at: resets } = w;
+    if (typeof used !== "number" || !Number.isFinite(used) || used < 0 || used > 100) throw new RateLimitsError(`rate_limits.${window}.used_percentage must be a number from 0 to 100`);
+    const ms = typeof resets === "number" && Number.isFinite(resets) && resets > 0 ? resets * 1e3 : typeof resets === "string" ? Date.parse(resets) : NaN;
+    if (!Number.isFinite(ms)) throw new RateLimitsError(`rate_limits.${window}.resets_at must be Unix seconds or an ISO time`);
+    out.push({ window, usedPercent: used, resetsAt: new Date(ms).toISOString() });
+  }
+  if (!out.length) throw new RateLimitsError("the --rate-limits file has no five_hour or seven_day window (Claude Code sends rate_limits to the status line only on a Claude subscription)");
+  return out;
+}
+var requestTokens = (r) => r.input + r.write5m + r.write1h + r.read + r.output;
+var group = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+function reconcileLimits(samples, sessions, now) {
+  const nowMs = now.getTime();
+  return samples.map((s) => {
+    const resetMs = Date.parse(s.resetsAt);
+    const fromMs = resetMs - WINDOW_MS[s.window];
+    const toMs = Math.min(nowMs, resetMs);
+    let repoTokens = 0;
+    let repoRequests = 0;
+    for (const session of sessions)
+      for (const r of session.fields.requests)
+        if (Number.isFinite(r.t) && r.t >= fromMs && r.t < toMs) {
+          repoTokens += requestTokens(r);
+          repoRequests++;
+        }
+    const name = WINDOW_NAME[s.window];
+    let gap = "none";
+    let note = `this repository's records hold ${group(repoTokens)} tokens of the ${name} window; the limit also counts other repositories, machines and claude.ai`;
+    if (nowMs >= resetMs) {
+      gap = "window-over";
+      note = `the sample's ${name} window ended at ${s.resetsAt}, so its percentage no longer describes now \u2013 record a new sample`;
+    } else if (s.usedPercent > 0 && repoRequests === 0) {
+      gap = "use-outside-records";
+      note = `Claude Code counts ${s.usedPercent}% of the ${name} limit used, but this repository's records hold no request in that window \u2013 the use is elsewhere (another repository, machine or claude.ai)`;
+    } else if (s.usedPercent === 0 && repoRequests > 0) {
+      gap = "records-above-zero";
+      note = `this repository's records hold ${group(repoTokens)} tokens in the ${name} window but Claude Code reports 0% used \u2013 the sample was probably taken before those requests; record a new sample`;
+    }
+    return { window: s.window, usedPercent: s.usedPercent, resetsAt: s.resetsAt, from: new Date(fromMs).toISOString(), repoTokens, repoRequests, gap, note };
+  });
+}
+function formatLimits(limits) {
+  if (!limits?.length) return [];
+  const lines = ["Rate limits (official: Claude Code's rate_limits sample, for your whole Claude plan; this repository's tokens beside them are derived):"];
+  for (const l of limits) {
+    lines.push(`  ${WINDOW_NAME[l.window]} window: ${l.usedPercent}% used (official), resets ${l.resetsAt}; this repository: ${group(l.repoTokens)} tokens in ${group(l.repoRequests)} requests since ${l.from} (derived)`);
+    lines.push(`     ${l.gap === "none" ? "" : "gap: "}${l.note}`);
+  }
+  lines.push("");
+  return lines;
+}
+function formatProvenance(withLimits) {
+  return [
+    "Where each number comes from (official = reported by Claude Code; derived = arithmetic on official values; estimate = a model):",
+    ...USAGE_PROVENANCE.filter((p) => withLimits || p.field !== "limits").map((p) => `  ${p.section}: ${p.provenance} \u2013 ${p.basis}`)
+  ];
+}
+var provenanceSchema = {
+  type: "array",
+  items: {
+    type: "object",
+    required: ["field", "section", "provenance", "basis"],
+    additionalProperties: false,
+    properties: { field: { type: "string" }, section: { type: "string" }, provenance: { enum: [...PROVENANCES] }, basis: { type: "string" } }
+  }
+};
+var limitsSchema = {
+  type: ["array", "null"],
+  items: {
+    type: "object",
+    required: ["window", "usedPercent", "resetsAt", "from", "repoTokens", "repoRequests", "gap", "note"],
+    additionalProperties: false,
+    properties: {
+      window: { enum: [...LIMIT_WINDOWS] },
+      usedPercent: { type: "number", minimum: 0, maximum: 100 },
+      resetsAt: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T" },
+      from: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T" },
+      repoTokens: { type: "number", minimum: 0 },
+      repoRequests: { type: "integer", minimum: 0 },
+      gap: { enum: ["none", "window-over", "use-outside-records", "records-above-zero"] },
+      note: { type: "string" }
+    }
+  }
+};
+
+// ../../libs/crafthall-optimize-engine/src/usage-source.ts
+var projectFolderName = (repoRoot) => repoRoot.replace(/[^A-Za-z0-9]/g, "-");
+var claudeProjectFolder = (home, repoRoot) => `${home.replace(/[\\/]+$/, "")}/.claude/projects/${projectFolderName(repoRoot)}`;
+function readUsageFolder(fs, dir) {
+  const stats = emptyTranscriptStats();
+  const sessions = [];
+  const names = /* @__PURE__ */ new Map();
+  let unnamed = 0;
+  const idOf = (name) => {
+    let id = names.get(name);
+    if (!id) names.set(name, id = printableSessionId(name) ?? `session-${++unnamed}`);
+    return id;
+  };
+  const read = (path, id, subagent) => {
+    const text = fs.readText(path);
+    if (text === void 0) return;
+    const agentType = subagent ? metaAgentType(fs.readText(`${path.slice(0, -".jsonl".length)}.meta.json`)) : null;
+    sessions.push({ id, subagent, fields: readSessionFields(text, stats), ...agentType ? { agentType } : {} });
+  };
+  for (const name of fs.list(dir).sort()) {
+    if (name.endsWith(".jsonl")) read(`${dir}/${name}`, idOf(name.slice(0, -".jsonl".length)), false);
+    else for (const sub of fs.list(`${dir}/${name}/subagents`).sort()) if (sub.endsWith(".jsonl")) read(`${dir}/${name}/subagents/${sub}`, idOf(name), true);
+  }
+  stats.sessions = sessions.length;
+  return { sessions, stats };
+}
+function metaAgentType(text) {
+  if (text === void 0) return null;
+  try {
+    const v = JSON.parse(text)?.agentType;
+    return typeof v === "string" && ATTRIBUTION_ID.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+var ROOT_FILES = ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "package.json", "pytest.ini", "pyproject.toml", "go.mod", "Cargo.toml"];
+var MAX_CONFIG_BYTES = 1024 * 1024;
+function collectConfig(fs, repoRoot) {
+  const out = [];
+  const add = (rel) => {
+    const text = fs.readText(`${repoRoot}/${rel}`);
+    if (text !== void 0 && text.length <= MAX_CONFIG_BYTES) out.push({ path: rel, text });
+  };
+  ROOT_FILES.forEach(add);
+  const mdIn = (dir, depth) => {
+    for (const name of fs.list(`${repoRoot}/${dir}`).sort()) {
+      if (name.endsWith(".md")) add(`${dir}/${name}`);
+      else if (depth > 0 && !name.startsWith(".")) mdIn(`${dir}/${name}`, depth - 1);
+    }
+  };
+  mdIn(".claude/rules", 1);
+  mdIn(".claude/agents", 0);
+  mdIn(".claude/commands", 1);
+  for (const name of fs.list(`${repoRoot}/.claude/skills`).sort()) if (!name.startsWith(".")) add(`.claude/skills/${name}/SKILL.md`);
+  return out;
+}
+var COMMON_BRANCHES = /* @__PURE__ */ new Set(["main", "master", "develop", "dev", "trunk", "HEAD"]);
+var BRANCH_PREFIXES = /* @__PURE__ */ new Set(["feature", "feat", "fix", "bugfix", "hotfix", "release", "chore", "docs", "refactor", "test", "tests", "users", "user"]);
+function branchIdentities(branch) {
+  if (!branch || COMMON_BRANCHES.has(branch)) return [];
+  const segments = branch.split("/").filter((s) => s && !BRANCH_PREFIXES.has(s.toLowerCase()) && !COMMON_BRANCHES.has(s));
+  return [.../* @__PURE__ */ new Set([branch, ...segments])];
+}
+var UsageSourceError = class extends Error {
+  constructor(problem) {
+    super("no session records (*.jsonl) in the session folder");
+    this.problem = problem;
+    this.name = "UsageSourceError";
+  }
+  problem;
+};
+function analyzeUsage(input) {
+  let usage2 = null;
+  if (input.usageText !== null) {
+    const parsed = parseUsageText(input.usageText);
+    usage2 = parsed.recognized ? parsed : null;
+  }
+  const rateLimits = input.rateLimitsText != null ? parseRateLimits(input.rateLimitsText) : null;
+  const dirs = input.sessionsDirs?.length ? input.sessionsDirs : [input.sessionsDir];
+  const scope = input.sessionsDirs?.length ? "worktrees" : input.source === "read-transcripts" ? "read-transcripts" : "repository";
+  const { sessions, stats, sources } = readUsageFolders(input.fs, dirs, scope);
+  if (!sessions.length) throw new UsageSourceError("no-sessions");
+  const report2 = buildTokenUsage({
+    sessions,
+    stats,
+    now: input.now,
+    days: input.days,
+    source: input.source,
+    usage: usage2,
+    config: collectConfig(input.fs, input.repoRoot),
+    identities: input.identities,
+    repoRoot: input.repoRoot,
+    home: input.home,
+    bin: input.bin,
+    rateLimits
+  });
+  report2.sources = sources;
+  const leaks = outputLeaks(report2, input.identities);
+  if (leaks.length) throw new Error(`privacy guard stopped the output (${leaks.map((l) => `${l.kind} at ${l.path}`).join(", ")})`);
+  const own = {
+    ...report2,
+    improvements: report2.improvements.map((h) => h.nativeRow ? { ...h, change: "native /usage row", patch: "the change the row describes" } : h)
+  };
+  enforceClaims(formatTokenUsage(own), { labels: costLabels(void 0, readBilling(input.fs, input.repoRoot)), report: false });
+  return report2;
+}
+
+// ../../libs/crafthall-optimize-engine/src/worktrees.ts
+function parseWorktreeList(porcelain) {
+  const out = [];
+  for (const line of porcelain.split(/\r?\n/)) if (line.startsWith("worktree ")) out.push(line.slice("worktree ".length));
+  return [...new Set(out)];
+}
+function parseWorktreeBranches(porcelain) {
+  const out = [];
+  for (const line of porcelain.split(/\r?\n/)) if (line.startsWith("branch refs/heads/")) out.push(line.slice("branch refs/heads/".length));
+  return [...new Set(out)];
+}
+var projectFolders = (home, roots) => [...new Set(roots.map((r) => claudeProjectFolder(home, r)))];
+function readUsageFolders(fs, dirs, scope) {
+  const stats = emptyTranscriptStats();
+  const sessions = [];
+  const seen = /* @__PURE__ */ new Set();
+  let read = 0;
+  let duplicateRequests = 0;
+  let unkeyedRequests = 0;
+  dirs.forEach((dir, k) => {
+    const one = readUsageFolder(fs, dir);
+    if (!one.sessions.length) return;
+    read++;
+    for (const key of Object.keys(stats)) stats[key] += one.stats[key];
+    for (const s of one.sessions) {
+      const requests = s.fields.requests.filter((r) => {
+        if (!r.key) {
+          unkeyedRequests++;
+          return true;
+        }
+        if (seen.has(r.key)) {
+          duplicateRequests++;
+          return false;
+        }
+        return true;
+      });
+      for (const r of requests) if (r.key) seen.add(r.key);
+      sessions.push({ ...s, id: k > 0 && s.id.startsWith("session-") ? `w${k + 1}-${s.id}` : s.id, fields: { ...s.fields, requests } });
+    }
+  });
+  const missing = dirs.length - read;
+  return { sessions, stats, sources: { scope, selected: dirs.length, read, missing, duplicateRequests, unkeyedRequests, coverage: missing ? "partial" : "full" } };
+}
+function formatSources(s) {
+  if (!s || s.scope !== "worktrees" && s.coverage === "full" && !s.duplicateRequests) return [];
+  const what = s.scope === "worktrees" ? `${s.read} of ${s.selected} worktree${s.selected === 1 ? "" : "s"} of this repository had session records` : `${s.read} of ${s.selected} session folder${s.selected === 1 ? "" : "s"} read`;
+  const parts = [what];
+  if (s.missing) parts.push(`${s.missing} without records, so the totals may be partial`);
+  if (s.duplicateRequests) parts.push(`${s.duplicateRequests} request${s.duplicateRequests === 1 ? "" : "s"} found in two folders counted once`);
+  if (s.unkeyedRequests && s.scope === "worktrees") parts.push(`${s.unkeyedRequests} request${s.unkeyedRequests === 1 ? "" : "s"} without a request id could not be matched across folders`);
+  return [`Sources: ${parts.join("; ")}.`];
+}
+var sourcesSchema = {
+  type: "object",
+  required: ["scope", "selected", "read", "missing", "duplicateRequests", "unkeyedRequests", "coverage"],
+  additionalProperties: false,
+  properties: {
+    scope: { enum: ["repository", "worktrees", "read-transcripts"] },
+    selected: { type: "integer", minimum: 0 },
+    read: { type: "integer", minimum: 0 },
+    missing: { type: "integer", minimum: 0 },
+    duplicateRequests: { type: "integer", minimum: 0 },
+    unkeyedRequests: { type: "integer", minimum: 0 },
+    coverage: { enum: ["full", "partial"] }
+  }
+};
+
 // ../../libs/crafthall-optimize-engine/src/token-usage.ts
 var TOKEN_USAGE_KIND = "crafthall-optimize/token-usage";
 var TOKEN_USAGE_FORMAT = 1;
@@ -2311,16 +2615,20 @@ function windowSession(fields, fromMs) {
   return { requests, toolResults, ttlSplit: fields.ttlSplit };
 }
 var emptyComponents = () => ({ input: 0, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0, output: 0, total: 0 });
-var requestTokens = (r) => r.input + r.write5m + r.write1h + r.read + r.output;
+var requestTokens2 = (r) => r.input + r.write5m + r.write1h + r.read + r.output;
 function addRequest(c, r) {
   c.input += r.input;
   c.cacheWrite5m += r.write5m;
   c.cacheWrite1h += r.write1h;
   c.cacheRead += r.read;
   c.output += r.output;
-  c.total += requestTokens(r);
+  c.total += requestTokens2(r);
 }
 var isSubagent = (s, r) => s.subagent || r.sidechain;
+var MAIN_CONVERSATION = "main conversation";
+var UNNAMED_SUBAGENT = "subagent, type not recorded";
+var agentOf = (s, r) => r.agent ?? (isSubagent(s, r) ? s.agentType ?? UNNAMED_SUBAGENT : MAIN_CONVERSATION);
+var rows = (m) => [...m.entries()].sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]));
 var utcDay = (t) => new Date(t).toISOString().slice(0, 10);
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var printableSessionId = (name) => UUID.test(name) ? name.toLowerCase() : null;
@@ -2347,7 +2655,7 @@ function checkShares(sessions, config, hyp, total) {
     return { id, name, tokens: t, share: total > 0 ? t / total : 0, label: ESTIMATED_NOT_MEASURED, basis, evidence: evidence2.slice(0, MAX_EVIDENCE) };
   };
   const hypEvidence = (source) => hyp.hypotheses.filter((h) => h.source === source).flatMap((h) => h.evidence.filter((e) => e.file));
-  const d1 = all.filter((x) => isSubagent(x.s, x.r) && parseModelId(x.r.model)?.family === "opus").reduce((a, x) => a + requestTokens(x.r), 0);
+  const d1 = all.filter((x) => isSubagent(x.s, x.r) && parseModelId(x.r.model)?.family === "opus").reduce((a, x) => a + requestTokens2(x.r), 0);
   const d1Evidence = [];
   for (const path of SETTINGS_FILES2) {
     const f = config.find((c) => c.path === path);
@@ -2403,16 +2711,16 @@ function checkShares(sessions, config, hyp, total) {
   const fixedChars = always.reduce((a, f) => a + f.text.length, 0) + descriptions.reduce((a, x) => a + x.d.value.length, 0);
   const fixedOld = Math.ceil(fixedChars / CHARS_PER_TOKEN);
   const d4 = main2.reduce((a, x) => a + Math.min(inputSide(x.r), fixedOld * modelWeights(x.r.model).tokenizer), 0);
-  const d4Evidence = always.map((f) => ({ note: `loaded into every request: ${f.text.split(/\r?\n/).length} lines, ${group(f.text.length)} characters`, file: f.path, line: 1 }));
+  const d4Evidence = always.map((f) => ({ note: `loaded into every request: ${f.text.split(/\r?\n/).length} lines, ${group2(f.text.length)} characters`, file: f.path, line: 1 }));
   if (descriptions.length) d4Evidence.push({ note: `${descriptions.length} skill and agent descriptions loaded into every request`, file: descriptions[0].c.path, line: descriptions[0].d.line });
   const mcp = config.find((c) => c.path === ".mcp.json");
   const servers = mcp ? parseJson2(mcp.text)?.["mcpServers"] : void 0;
   if (mcp && servers && typeof servers === "object")
     d4Evidence.unshift({ note: `${Object.keys(servers).length} MCP servers: their tool lists are not in the records and are not counted`, file: ".mcp.json", line: lineOf(mcp.text, '"mcpServers"') });
-  const d4Share = make("D4", "fixed context size", d4, `about ${group(fixedOld)} tokens of always-loaded files and descriptions (characters \xF7 ${CHARS_PER_TOKEN} \xD7 the model's tokenizer factor) carried by each of ${group(main2.length)} main requests`, d4Evidence);
+  const d4Share = make("D4", "fixed context size", d4, `about ${group2(fixedOld)} tokens of always-loaded files and descriptions (characters \xF7 ${CHARS_PER_TOKEN} \xD7 the model's tokenizer factor) carried by each of ${group2(main2.length)} main requests`, d4Evidence);
   const dup = duplicateLines(config);
   const d5 = main2.reduce((a, x) => a + Math.min(inputSide(x.r), dup.redundantOldTokens * modelWeights(x.r.model).tokenizer), 0);
-  const d5Share = make("D5", "duplicate and contradictory text", d5, `about ${group(dup.redundantOldTokens)} redundant tokens in always-loaded files carried by each of ${group(main2.length)} main requests`, hypEvidence("D5"));
+  const d5Share = make("D5", "duplicate and contradictory text", d5, `about ${group2(dup.redundantOldTokens)} redundant tokens in always-loaded files carried by each of ${group2(main2.length)} main requests`, hypEvidence("D5"));
   let d6 = 0;
   let large = 0;
   for (const s of sessions) {
@@ -2430,10 +2738,10 @@ function checkShares(sessions, config, hyp, total) {
   const hook = hasBashPreToolUseHook(config);
   const settings = config.find((c) => c.path === ".claude/settings.json");
   const d6Evidence = hook.found ? [{ note: "a PreToolUse hook on Bash is set", file: hook.file, line: hook.line }] : settings ? [{ note: "no PreToolUse hook on Bash in the settings", file: settings.path, line: 1 }] : [{ note: "no .claude/settings.json, so no PreToolUse hook on Bash" }];
-  const d6Share = make("D6", "repeated Bash output", d6, `${large} Bash result${large === 1 ? "" : "s"} over ${group(LARGE_RESULT_CHARS)} characters (characters \xF7 ${CHARS_PER_TOKEN} \xD7 tokenizer factor), counted once per later request on the same chain and at least once (re-sent context, mostly cache reads, counted in full as in the totals, at most each request's input side)`, d6Evidence);
+  const d6Share = make("D6", "repeated Bash output", d6, `${large} Bash result${large === 1 ? "" : "s"} over ${group2(LARGE_RESULT_CHARS)} characters (characters \xF7 ${CHARS_PER_TOKEN} \xD7 tokenizer factor), counted once per later request on the same chain and at least once (re-sent context, mostly cache reads, counted in full as in the totals, at most each request's input side)`, d6Evidence);
   return [d1Share, d2Share, d3Share, d4Share, d5Share, d6Share];
 }
-var group = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+var group2 = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 var formatPercent = (x) => x > 0 && x < 1e-3 ? "<0.1%" : `${(x * 100).toFixed(1)}%`;
 function buildTokenUsage(input) {
   const days = input.days;
@@ -2454,10 +2762,20 @@ function buildTokenUsage(input) {
   const main2 = { ...emptyComponents(), requests: 0 };
   const subagents = { ...emptyComponents(), requests: 0 };
   const bySession = /* @__PURE__ */ new Map();
+  const agentMap = /* @__PURE__ */ new Map();
+  const skillMap = /* @__PURE__ */ new Map();
+  const bump = (m, k, r) => {
+    const c = m.get(k) ?? { ...emptyComponents(), requests: 0 };
+    addRequest(c, r);
+    c.requests++;
+    m.set(k, c);
+  };
   let requests = 0;
   for (const s of sessions)
     for (const r of s.fields.requests) {
       requests++;
+      bump(agentMap, agentOf(s, r), r);
+      if (r.skill) bump(skillMap, r.skill, r);
       addRequest(totals, r);
       const m = r.model ?? "unknown model";
       const mc = models.get(m) ?? { ...emptyComponents(), requests: 0 };
@@ -2474,8 +2792,8 @@ function buildTokenUsage(input) {
       role.requests++;
       const sc = bySession.get(s.id) ?? { requests: 0, tokens: 0, subagentTokens: 0 };
       sc.requests++;
-      sc.tokens += requestTokens(r);
-      if (isSubagent(s, r)) sc.subagentTokens += requestTokens(r);
+      sc.tokens += requestTokens2(r);
+      if (isSubagent(s, r)) sc.subagentTokens += requestTokens2(r);
       bySession.set(s.id, sc);
     }
   const total = totals.total;
@@ -2498,7 +2816,7 @@ function buildTokenUsage(input) {
   }));
   const topSessions = [...bySession.entries()].sort((a, b) => b[1].tokens - a[1].tokens || a[0].localeCompare(b[0])).slice(0, TOP_SESSIONS).map(([id, v]) => ({ id, requests: v.requests, tokens: v.tokens, share: total > 0 ? v.tokens / total : 0, subagentTokens: v.subagentTokens }));
   const sessionCount = bySession.size;
-  const summary = requests ? `${group(total)} tokens in the last ${days} day${days === 1 ? "" : "s"}: ${sessionCount} session${sessionCount === 1 ? "" : "s"}, ${group(requests)} request${requests === 1 ? "" : "s"} (counted from your session records; the shares behind the checks and the fixes are ${ESTIMATED_NOT_MEASURED})` : `No requests in the last ${days} day${days === 1 ? "" : "s"} in the session records read (${outside} older, ${undated} undated); try a larger --days`;
+  const summary = requests ? `${group2(total)} tokens in the last ${days} day${days === 1 ? "" : "s"}: ${sessionCount} session${sessionCount === 1 ? "" : "s"}, ${group2(requests)} request${requests === 1 ? "" : "s"} (counted from your session records; the shares behind the checks and the fixes are ${ESTIMATED_NOT_MEASURED})` : `No requests in the last ${days} day${days === 1 ? "" : "s"} in the session records read (${outside} older, ${undated} undated); try a larger --days`;
   return {
     kind: TOKEN_USAGE_KIND,
     format: TOKEN_USAGE_FORMAT,
@@ -2510,8 +2828,12 @@ function buildTokenUsage(input) {
     byDay: [...dayMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([day, c]) => ({ day, ...c })),
     byRole: { main: main2, subagents },
     topSessions,
+    byAgent: rows(agentMap).map(([agent, c]) => ({ agent, ...c })),
+    bySkill: rows(skillMap).map(([skill, c]) => ({ skill, ...c })),
     checks,
     improvements,
+    provenance: USAGE_PROVENANCE.map((p) => ({ ...p })),
+    limits: input.rateLimits?.length ? reconcileLimits(input.rateLimits, input.sessions, input.now) : null,
     inputs: {
       source: input.source,
       sessionFiles: input.sessions.filter((s) => !s.subagent).length,
@@ -2538,30 +2860,35 @@ function formatTokenUsage(rep) {
   const total = rep.totals.total;
   const pctOf = (n) => formatPercent(total > 0 ? n / total : 0);
   const lines = [rep.summary, ""];
-  const table = (rows) => {
-    const w = Math.max(...rows.map((r) => r[0].length));
-    const nw = Math.max(...rows.map((r) => group(r[1]).length));
-    return rows.map(([name, n, extra]) => `  ${name.padEnd(w)}  ${group(n).padStart(nw)}  ${pctOf(n).padStart(6)}${extra ? `  ${extra}` : ""}`);
+  const table = (rows2) => {
+    const w = Math.max(...rows2.map((r) => r[0].length));
+    const nw = Math.max(...rows2.map((r) => group2(r[1]).length));
+    return rows2.map(([name, n, extra]) => `  ${name.padEnd(w)}  ${group2(n).padStart(nw)}  ${pctOf(n).padStart(6)}${extra ? `  ${extra}` : ""}`);
   };
   lines.push("Tokens by component:", ...table([...COMPONENT_ROWS.map(([k, name]) => [name, rep.totals[k]]), ["total", total]]), "");
-  if (rep.byModel.length) lines.push("By model:", ...table(rep.byModel.map((m) => [m.model, m.total, `${group(m.requests)} requests`])), "");
-  if (rep.byDay.length) lines.push("By day (UTC):", ...table(rep.byDay.map((d) => [d.day, d.total, `${group(d.requests)} requests`])), "");
+  if (rep.byModel.length) lines.push("By model:", ...table(rep.byModel.map((m) => [m.model, m.total, `${group2(m.requests)} requests`])), "");
+  if (rep.byDay.length) lines.push("By day (UTC):", ...table(rep.byDay.map((d) => [d.day, d.total, `${group2(d.requests)} requests`])), "");
   lines.push(
     "Main conversation vs subagents:",
     ...table([
-      ["main conversation", rep.byRole.main.total, `${group(rep.byRole.main.requests)} requests`],
-      ["subagents", rep.byRole.subagents.total, `${group(rep.byRole.subagents.requests)} requests`]
+      ["main conversation", rep.byRole.main.total, `${group2(rep.byRole.main.requests)} requests`],
+      ["subagents", rep.byRole.subagents.total, `${group2(rep.byRole.subagents.requests)} requests`]
     ]),
     ""
   );
+  if (rep.byAgent.length) lines.push("By agent (the agent Claude Code charged each request to; the rows add up to the total):", ...table(rep.byAgent.map((a) => [a.agent, a.total, `${group2(a.requests)} requests`])), "");
+  if (rep.bySkill.length) {
+    const skilled = rep.bySkill.reduce((n, s) => n + s.total, 0);
+    lines.push(`By skill (requests Claude Code charged to a skill; ${pctOf(skilled).trim()} of the tokens, the rest ran with no skill):`, ...table(rep.bySkill.map((x) => [x.skill, x.total, `${group2(x.requests)} requests`])), "");
+  }
   if (rep.topSessions.length) {
     lines.push("Top sessions (by tokens):");
-    rep.topSessions.forEach((s, i2) => lines.push(`  ${i2 + 1}. ${s.id}  ${group(s.tokens)} tokens (${formatPercent(s.share)}), ${group(s.requests)} requests, ${group(s.subagentTokens)} in subagents`));
+    rep.topSessions.forEach((s, i2) => lines.push(`  ${i2 + 1}. ${s.id}  ${group2(s.tokens)} tokens (${formatPercent(s.share)}), ${group2(s.requests)} requests, ${group2(s.subagentTokens)} in subagents`));
     lines.push("");
   }
   lines.push(`Where the tokens go (non-native checks D1\u2013D6, ${ESTIMATED_NOT_MEASURED}; the checks overlap, so the shares do not add up):`);
   for (const c of rep.checks) {
-    lines.push(`  ${c.id} ${c.name}: about ${group(c.tokens)} tokens (${formatPercent(c.share)})`);
+    lines.push(`  ${c.id} ${c.name}: about ${group2(c.tokens)} tokens (${formatPercent(c.share)})`);
     lines.push(`     ${c.basis}`);
     for (const e of c.evidence) {
       const at = e.file ? `${e.file}:${e.line ?? 1}` : null;
@@ -2583,10 +2910,13 @@ function formatTokenUsage(rep) {
     }
   } else lines.push(`How to improve: the checks found no change to suggest (${ESTIMATED_NOT_MEASURED}).`);
   const i = rep.inputs;
+  if (rep.limits) lines.push("", ...formatLimits(rep.limits).slice(0, -1));
   lines.push(
     "",
     `Read: ${i.source === "project-folder" ? "Claude Code's transcript folder of this workspace (~/.claude/projects/)" : "the folder given to --read-transcripts"} \u2013 ${i.sessionFiles} session files and ${i.subagentFiles} subagent files (usage fields only; ${i.requests} requests in the window, ${i.requestsOutsideWindow} older, ${i.undatedRequests} undated; ${i.unknownRecords} records of other types and ${i.malformedLines} malformed lines skipped); ${i.configFiles} config files; ${i.usageRows} pasted /usage rows.`,
+    ...formatSources(rep.sources),
     "Token counts are sums of the usage fields in your records; the shares and fixes are estimates to test with compare. Nothing was stored.",
+    ...formatProvenance(rep.limits !== null),
     MEASURING_QUALIFIER
   );
   return lines;
@@ -2619,11 +2949,12 @@ var tokenUsageSchemaV1 = {
   $id: "https://crafthall.dev/schemas/optimize/token-usage-1.json",
   title: "crafthall-optimize usage --json (format 1)",
   type: "object",
-  required: ["kind", "format", "summary", "label", "window", "totals", "byModel", "byDay", "byRole", "topSessions", "checks", "improvements", "inputs"],
+  required: ["kind", "format", "summary", "label", "window", "totals", "byModel", "byDay", "byRole", "topSessions", "byAgent", "bySkill", "checks", "improvements", "provenance", "limits", "inputs"],
   additionalProperties: false,
   properties: {
     kind: { const: TOKEN_USAGE_KIND },
     format: { const: TOKEN_USAGE_FORMAT },
+    sources: sourcesSchema,
     summary: { type: "string", minLength: 1 },
     label: { const: ESTIMATED_NOT_MEASURED },
     window: {
@@ -2651,6 +2982,8 @@ var tokenUsageSchemaV1 = {
         properties: { id: { type: "string", pattern: "^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|session-\\d+)$" }, requests: count, tokens, share, subagentTokens: tokens }
       }
     },
+    byAgent: { type: "array", items: withComponents({ agent: { type: "string", minLength: 1, maxLength: 100 }, requests: count }, ["agent", "requests"]) },
+    bySkill: { type: "array", items: withComponents({ skill: { type: "string", minLength: 1, maxLength: 100 }, requests: count }, ["skill", "requests"]) },
     checks: {
       type: "array",
       minItems: 6,
@@ -2692,6 +3025,8 @@ var tokenUsageSchemaV1 = {
         }
       }
     },
+    provenance: provenanceSchema,
+    limits: limitsSchema,
     inputs: {
       type: "object",
       required: ["source", "sessionFiles", "subagentFiles", "requests", "requestsOutsideWindow", "undatedRequests", "unknownRecords", "malformedLines", "configFiles", "usageRows"],
@@ -2712,97 +3047,6 @@ var tokenUsageSchemaV1 = {
   }
 };
 
-// ../../libs/crafthall-optimize-engine/src/usage-source.ts
-var projectFolderName = (repoRoot) => repoRoot.replace(/[^A-Za-z0-9]/g, "-");
-var claudeProjectFolder = (home, repoRoot) => `${home.replace(/[\\/]+$/, "")}/.claude/projects/${projectFolderName(repoRoot)}`;
-function readUsageFolder(fs, dir) {
-  const stats = emptyTranscriptStats();
-  const sessions = [];
-  const names = /* @__PURE__ */ new Map();
-  let unnamed = 0;
-  const idOf = (name) => {
-    let id = names.get(name);
-    if (!id) names.set(name, id = printableSessionId(name) ?? `session-${++unnamed}`);
-    return id;
-  };
-  const read = (path, id, subagent) => {
-    const text = fs.readText(path);
-    if (text !== void 0) sessions.push({ id, subagent, fields: readSessionFields(text, stats) });
-  };
-  for (const name of fs.list(dir).sort()) {
-    if (name.endsWith(".jsonl")) read(`${dir}/${name}`, idOf(name.slice(0, -".jsonl".length)), false);
-    else for (const sub of fs.list(`${dir}/${name}/subagents`).sort()) if (sub.endsWith(".jsonl")) read(`${dir}/${name}/subagents/${sub}`, idOf(name), true);
-  }
-  stats.sessions = sessions.length;
-  return { sessions, stats };
-}
-var ROOT_FILES = ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "package.json", "pytest.ini", "pyproject.toml", "go.mod", "Cargo.toml"];
-var MAX_CONFIG_BYTES = 1024 * 1024;
-function collectConfig(fs, repoRoot) {
-  const out = [];
-  const add = (rel) => {
-    const text = fs.readText(`${repoRoot}/${rel}`);
-    if (text !== void 0 && text.length <= MAX_CONFIG_BYTES) out.push({ path: rel, text });
-  };
-  ROOT_FILES.forEach(add);
-  const mdIn = (dir, depth) => {
-    for (const name of fs.list(`${repoRoot}/${dir}`).sort()) {
-      if (name.endsWith(".md")) add(`${dir}/${name}`);
-      else if (depth > 0 && !name.startsWith(".")) mdIn(`${dir}/${name}`, depth - 1);
-    }
-  };
-  mdIn(".claude/rules", 1);
-  mdIn(".claude/agents", 0);
-  mdIn(".claude/commands", 1);
-  for (const name of fs.list(`${repoRoot}/.claude/skills`).sort()) if (!name.startsWith(".")) add(`.claude/skills/${name}/SKILL.md`);
-  return out;
-}
-var COMMON_BRANCHES = /* @__PURE__ */ new Set(["main", "master", "develop", "dev", "trunk", "HEAD"]);
-var BRANCH_PREFIXES = /* @__PURE__ */ new Set(["feature", "feat", "fix", "bugfix", "hotfix", "release", "chore", "docs", "refactor", "test", "tests", "users", "user"]);
-function branchIdentities(branch) {
-  if (!branch || COMMON_BRANCHES.has(branch)) return [];
-  const segments = branch.split("/").filter((s) => s && !BRANCH_PREFIXES.has(s.toLowerCase()) && !COMMON_BRANCHES.has(s));
-  return [.../* @__PURE__ */ new Set([branch, ...segments])];
-}
-var UsageSourceError = class extends Error {
-  constructor(problem) {
-    super("no session records (*.jsonl) in the session folder");
-    this.problem = problem;
-    this.name = "UsageSourceError";
-  }
-  problem;
-};
-function analyzeUsage(input) {
-  let usage2 = null;
-  if (input.usageText !== null) {
-    const parsed = parseUsageText(input.usageText);
-    usage2 = parsed.recognized ? parsed : null;
-  }
-  const { sessions, stats } = readUsageFolder(input.fs, input.sessionsDir);
-  if (!sessions.length) throw new UsageSourceError("no-sessions");
-  const report2 = buildTokenUsage({
-    sessions,
-    stats,
-    now: input.now,
-    days: input.days,
-    source: input.source,
-    usage: usage2,
-    config: collectConfig(input.fs, input.repoRoot),
-    identities: input.identities,
-    repoRoot: input.repoRoot,
-    home: input.home,
-    bin: input.bin
-  });
-  const leaks = outputLeaks(report2, input.identities);
-  if (leaks.length) throw new Error(`privacy guard stopped the output (${leaks.map((l) => `${l.kind} at ${l.path}`).join(", ")})`);
-  const own = {
-    ...report2,
-    improvements: report2.improvements.map((h) => h.nativeRow ? { ...h, change: "native /usage row", patch: "the change the row describes" } : h)
-  };
-  enforceClaims(formatTokenUsage(own), { labels: costLabels(void 0, readBilling(input.fs, input.repoRoot)), report: false });
-  return report2;
-}
-
 // src/commands.ts
 var COMMANDS = [
   { path: ["fixture", "add"], usage: 'fixture add <name> --prompt <file> --check "<cmd>" [--commit <sha>] [--timeout-min <n>] [--max-budget-usd <n>]', summary: "Freeze a fixture: repo at a commit, prompt file (hash only), success command, caps", plannedIn: null },
@@ -2810,7 +3054,7 @@ var COMMANDS = [
   { path: ["fixture", "remove"], usage: "fixture remove <name> [--json]", summary: "Delete a fixture", plannedIn: null },
   { path: ["config", "set"], usage: "config set billing <api|subscription|credits>", summary: "Store the billing mode that drives the cost labels (asked once by every report when unset)", plannedIn: null },
   { path: ["import-usage"], usage: "import-usage [--usage-file <file>] [--read-transcripts <dir>] [--otel <file>] [--json]   (or paste the /usage rows on stdin)", summary: "Hypotheses from pasted /usage rows and the non-native checks D2, D3, D5, D6 (estimated, not measured); reads session records only with --read-transcripts; --otel is not built yet", plannedIn: null },
-  { path: ["usage"], usage: "usage [--read-transcripts <dir>] [--days <n>] [--usage-file <file|->] [--json]", summary: "Tokens this repository's Claude Code sessions used (last 7 days by default), where they went (D1-D6, estimated) and ranked fixes; reads usage fields only", plannedIn: null },
+  { path: ["usage"], usage: "usage [--read-transcripts <dir> | --worktrees] [--days <n>] [--usage-file <file|->] [--rate-limits <file|->] [--json]", summary: "Tokens this repository's Claude Code sessions used (last 7 days by default), where they went (D1-D6, estimated) and ranked fixes; reads usage fields only", plannedIn: null },
   {
     path: ["compare"],
     usage: "compare --change <patch-file> [--fixtures <a,b,c>] [--runs-per-arm <n>] [--cv <x>] [--monthly-volume <usd>] [--max-budget-usd <n>] [--max-runs <n>] [--auth <api-key|subscription>] [--metric <tokens|cost>] [--trust-fixture-config] [--plan-only] [--confirm-plan <digest>] [--yes] [--force] [--json]",
@@ -2833,7 +3077,7 @@ var PRODUCT_NAME = "Crafthall Optimize";
 var PLUGIN_ID = "crafthall-optimize";
 var COMMAND_PREFIX = `/${PLUGIN_ID}:`;
 var BIN_NAME = "crafthall-optimize";
-var CLI_VERSION = "0.8.0";
+var CLI_VERSION = "0.9.0";
 var RELEASE_LABEL = "beta";
 var DISPLAY_VERSION = RELEASE_LABEL ? `${CLI_VERSION} ${RELEASE_LABEL}` : CLI_VERSION;
 var REPO_URL = "https://github.com/crafthall/optimize";
@@ -3026,8 +3270,8 @@ var fixtureList = (args, io2, deps2) => guarded(io2, () => {
     return EXIT.ok;
   }
   io2.out(`${fixtures.length} fixture${fixtures.length === 1 ? "" : "s"}`);
-  const rows = fixtures.map(describeFixture).map((s) => [s.name, s.commit, s.caps, s.check]);
-  const table = [["NAME", "COMMIT", "CAPS", "CHECK"], ...rows];
+  const rows2 = fixtures.map(describeFixture).map((s) => [s.name, s.commit, s.caps, s.check]);
+  const table = [["NAME", "COMMIT", "CAPS", "CHECK"], ...rows2];
   const widths = [0, 1, 2].map((i) => Math.max(...table.map((r) => r[i].length)));
   for (const r of table) io2.out(`  ${r.map((c, i) => i < 3 ? c.padEnd(widths[i]) : c).join("  ")}`);
   return EXIT.ok;
@@ -3708,6 +3952,8 @@ function usageReport(args, deps2) {
     "read-transcripts": { type: "string" },
     days: { type: "string" },
     "usage-file": { type: "string" },
+    "rate-limits": { type: "string" },
+    worktrees: { type: "boolean" },
     json: { type: "boolean" }
   });
   if (positionals.length) throw new UsageError(`unexpected argument "${positionals[0]}"`);
@@ -3721,7 +3967,27 @@ function usageReport(args, deps2) {
     if (text === void 0) throw new UsageError("the --usage-file was not found or is not a file");
     usageText = text;
   }
+  let rateLimitsText = null;
+  const rateFile = values["rate-limits"];
+  if (rateFile !== void 0) {
+    const text = rateFile === "-" ? deps2.readStdin?.() ?? "" : deps2.readFile(abs(rateFile));
+    if (text === void 0) throw new UsageError("the --rate-limits file was not found or is not a file");
+    rateLimitsText = text;
+  }
   const given = values["read-transcripts"];
+  const withWorktrees = values.worktrees === true;
+  if (withWorktrees && given !== void 0) throw new UsageError("--worktrees and --read-transcripts cannot be used together");
+  let dirs;
+  let worktreeBranches = [];
+  if (withWorktrees) {
+    const home = deps2.homeDir?.() ?? null;
+    if (!home) throw new UsageError("cannot find your home directory, so the worktrees' session folders cannot be found");
+    const list = deps2.git.worktreeList?.(repoRoot) ?? "";
+    const roots = parseWorktreeList(list);
+    if (!roots.length) throw new UsageError("git could not list the worktrees of this repository");
+    dirs = projectFolders(home, roots);
+    worktreeBranches = parseWorktreeBranches(list).flatMap(branchIdentities);
+  }
   let dir;
   if (given !== void 0) dir = abs(given);
   else {
@@ -3738,13 +4004,15 @@ function usageReport(args, deps2) {
       days,
       now: deps2.now(),
       usageText,
-      identities: [...deps2.git.identities(repoRoot), ...deps2.machineIdentities()],
+      identities: [...deps2.git.identities(repoRoot), ...worktreeBranches, ...deps2.machineIdentities()],
       home: deps2.homeDir?.() ?? void 0,
-      bin: BIN_NAME
+      bin: BIN_NAME,
+      rateLimitsText,
+      ...dirs ? { sessionsDirs: dirs } : {}
     });
     return { report: report2, json: values.json === true };
   } catch (e) {
-    if (e instanceof UsageParseError) throw new UsageError(e.message);
+    if (e instanceof UsageParseError || e instanceof RateLimitsError) throw new UsageError(e.message);
     if (e instanceof UsageSourceError)
       throw new UsageError(
         given !== void 0 ? "no session records (*.jsonl) in the folder given to --read-transcripts; pass a folder under ~/.claude/projects/" : "no session records for this repository in Claude Code's project folder (~/.claude/projects/); run Claude Code here first or pass --read-transcripts <dir>"
@@ -3952,6 +4220,10 @@ var createNodeGit = (timeoutMs = GIT_TIMEOUT_MS) => {
       };
       const branch = value(["rev-parse", "--abbrev-ref", "HEAD"]);
       return [value(["config", "user.name"]), value(["config", "user.email"]), ...branchIdentities(branch)].filter(Boolean);
+    },
+    worktreeList: (repoRoot) => {
+      const r = git(repoRoot, ["worktree", "list", "--porcelain"]);
+      return r.status === 0 ? r.stdout : "";
     }
   };
 };

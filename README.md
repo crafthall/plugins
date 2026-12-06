@@ -139,7 +139,7 @@ The first line of the output is the verdict, for example:
 
 Below the verdict come the top hints, most important first. Each hint names the file and line and says how to fix it.
 Minor notes are listed but not counted in the number of things to improve. With clean agents the verdict starts with
-`OK – no conflicts or broken handoffs found in <n> agents`.
+`No conflicts or broken handoffs`.
 
 The checks are deterministic text rules, not a language model, so the same files with the same Crafthall version always
 give the same result. They are hints, not proof: a rule sees only what its pattern describes, and a clean result does
@@ -151,6 +151,23 @@ One install gives you Optimize's token-use and before/after
 commands (`/crafthall:optimize-usage`, `-import-usage`, `-report`, `-fixture-add`, `-compare`) and Canon's product
 docs check and skills (`/crafthall:canon-check`; skills `project-init`, `bootstrap`, `everything-as-code`,
 `hub-check`). If you installed `crafthall-optimize` or `crafthall-canon` on their own before, you can uninstall them.
+
+How Canon works, in one picture:
+
+```text
+  product stage            pages that stage needs          check                     agent
+  (status: in the  ───▶    (the lifecycle matrix:   ───▶   /crafthall:canon-check ─▶ everything-as-code skill
+   hub README)              overview, features, …)         missing · stale ·         updates the pages in the
+                                                            inconsistent              same change as the code
+```
+
+To see what Claude Code actually loads in a folder – which agent or skill wins when the same name exists in your user
+folder and the project, which settings key comes from where, which CLAUDE.md files load together – run
+`npx crafthall effective-config`.
+
+Command names: `/crafthall:<product>-<command>` runs the same command of that product's CLI (`/crafthall:optimize-usage`
+is `crafthall-optimize usage`); `/crafthall:open` is the check itself. The assistant review in `/crafthall:open --report`
+is off unless you ask, and the report shows its estimated token cost first.
 
 ## Install
 
@@ -259,6 +276,14 @@ npx crafthall --save-check after.json
 npx crafthall compare before.json after.json
 ```
 
+**Machine-readable output.** `npx crafthall --json` prints `verdict`, `exitCode`, `scope`, `notChecked`, `result`
+(health score and findings) and `flows`: every flow of the workspace (a command in `.claude/commands/` or a skill with
+a named trigger) with the path the Workflow tab draws – `task` (`id` such as `command:fix-bug`, `label`, `source`,
+`trigger` file and line), `steps` (`id`, `actor` `{ kind: agent | skill | human | unknown, id }`, `text`, `output`,
+`evidence` `{ file, line, quote }`), `edges` (`from`, `to`, `kind`: `explicit | acknowledged | unknown`, `label`,
+`branch`, `back`) and `end` (`stepId`, `reason`: `finish | last-documented | evidence-boundary | loop`). A file saved
+with `--save-check` keeps the same `flows`, so two saved checks show how a change moved your flows.
+
 **Pull requests (GitHub Actions, opt-in).** To see what a pull request does to your agents before you merge it,
 copy [`plugin/examples/github-actions/crafthall-pr.yml`](plugin/examples/github-actions/crafthall-pr.yml) to
 `.github/workflows/` in your repository. When a pull request changes an agent, skill or shared file, the run checks the
@@ -275,12 +300,53 @@ first agent of the repository (no baseline), or two checks that cannot be compar
 - It needs Crafthall 0.5.0 or later (`crafthall pr-report`); the workflow pins the release tag, so change the
   tag in the file to move to a newer release.
 
+**Pull request gate and code scanning (GitHub Actions, opt-in).** To block a pull request that adds a serious
+finding, copy [`plugin/examples/github-actions/crafthall-gate.yml`](plugin/examples/github-actions/crafthall-gate.yml)
+instead. It fails the check when the pull request adds a finding at or above `CRAFTHALL_FAIL_ON` (`high` by default;
+`medium`, `low` or `never`), with an annotation on each blocking line; findings that were already there never block.
+On pushes to `main` it uploads the whole check as SARIF to GitHub code scanning (delete that job if you do not use it).
+It needs Crafthall 0.9.0 or later.
+
+**CI output.** `--fail-on high|medium|low|never` makes the exit code depend on severity (`never` always exits 0 when
+something was checked). `--format sarif` prints SARIF 2.1.0, `--format github` prints one workflow annotation per
+finding, and `--format compact` prints `path:line:col: severity rule: title` lines that terminals and editors link to;
+`plugin/examples/vscode/tasks.json` turns them into VS Code **Problems** (errors, warnings, information) at file and line.
+They show rule, title, agent ids and locations only, never the text of your instructions.
+
+**Before a commit (opt-in).** [`plugin/examples/pre-commit/`](plugin/examples/pre-commit/) has a plain git hook and a
+config for the pre-commit framework: when a commit changes agent files (`.claude/`, `CLAUDE.md`, `AGENTS.md`,
+`.mcp.json`) they check offline and block on a hint at or above `--fail-on` (`high` by default); `git commit
+--no-verify` skips them once. Needs Crafthall 0.9.0 or later.
+
 **README badge.** Show your agents' verdict in your README: `npx crafthall --badge` writes
 `.github/crafthall.svg` (made on your machine, nothing sent) and prints the Markdown line to paste: the badge
 image, linked to `https://crafthall.dev/`. Commit the file and run `--badge` again to refresh it. When the verdict is OK, the dashboard's **Get badge** shows the same line.
 
-**Exit codes**, for scripts and CI: `0` OK, `1` things to improve, `2` usage error, `3` nothing checked (no Claude Code
-agents found, or another format only).
+**Why did a hint fire?** `npx crafthall explain <rule>` says what the rule checks, why it matters, how to fix it,
+which Claude Code docs page it relies on, whether it is on, and how precise it measured; `crafthall explain --list`
+lists every rule. The text report's last line names the command for its first hint, and `--version` names the Claude
+Code release the rules were last checked against.
+
+**Over time.** Every check is kept locally in `.crafthall/history/` (ignored by git; `--no-history` skips it).
+`npx crafthall history` lists date, commit, health and findings; `npx crafthall compare --since last` shows what is
+fixed and what is new since the previous check.
+
+**What a check costs.** Nothing in model tokens: the Scope block says `cost: 0 model tokens · 8 files read in 41 ms ·
+nothing sent`, and `--json` has `scope.durationMs` and `scope.modelTokens`. `--only <glob>` checks a part of the
+workspace, e.g. `npx crafthall --only '.claude/agents/docs/**'`.
+
+**Configure the rules for your repository.** `docs/crafthall/agents/config.json` turns rules off or gives them
+another severity and excludes files by glob, for every checkout, the plugin, the MCP tool and the dashboard alike:
+`{ "rules": { "orphan-agent": "off", "missing-verification": "low" }, "exclude": [".claude/agents/legacy/**"] }`.
+The report says what it changed; a config with a mistake is not used, and the report says why.
+
+**Fix the mechanical ones offline.** `npx crafthall fix` fixes broken frontmatter (a lost colon on a known key), a
+typo in a tool name (only when one tool is near), an old tool name and a missing `name:` – nothing else. It shows the
+diff, asks first (`--yes` to skip, `--dry-run` to only look) and re-checks afterwards. A fix is offered only when the
+re-check proves the hint goes away and no new one appears; such hints are marked `fixable` in `--json`. Commit first.
+
+**Exit codes**, for scripts and CI: `0` OK, `1` things to improve (with `--fail-on`: a finding at or above that level),
+`2` usage error, `3` nothing checked (no Claude Code agents found, or another format only).
 
 ## What runs where
 
@@ -292,6 +358,7 @@ web or in other apps: it reads your local repository and runs `node`.
 | All 26 checks, the gap check and the bench (CLI, plugin, MCP tool, local page) | on your machine | nothing |
 | The dashboard (local page) | a server on `127.0.0.1`, on your machine | nothing; the page talks only to that local server |
 | Before and after (`--save-check`, `compare`) | on your machine | nothing; the file goes where you save it |
+| Check history (`history`, `compare --since last`): each check is kept in `.crafthall/history/` of the checked folder (the last 50) | on your machine | nothing; the folder has its own `.gitignore`, so git never adds it; `--no-history` skips it |
 | README badge (`--badge`, Get badge on the dashboard): an SVG of the verdict and score for your README | on your machine | nothing; the file goes into your repository (`.github/crafthall.svg` or the file you name) |
 | Optimize tab (local page): the cost comparisons of the free [Crafthall Optimize](https://crafthall.dev/optimize/) plugin, read from `.crafthall/optimize/` in your repository | on your machine | nothing; Crafthall only reads the records, never changes them and never adds them to a check |
 | Report an issue (link at the bottom of the dashboard sidebar and in About) | your browser opens github.com in a new tab | nothing until you submit: the link prefills a bug report with the Crafthall version only (no workspace data) on `github.com/crafthall/plugins`, and you review and submit it there |
@@ -311,7 +378,10 @@ licence of its example agents (`https://github.com/affaan-m/ECC`, MIT), the link
 the README badge prints for you to paste, the Report an issue link to the public new-issue form
 (`https://github.com/crafthall/plugins/issues/new`), the SVG namespace name inside the badge (`http://www.w3.org/2000/svg`, an
 identifier), the JSON Schema dialect name inside the Optimize record
-schema (`https://json-schema.org/draft/2020-12/schema`, an identifier), and Crafthall Optimize's support and releases
+schema (`https://json-schema.org/draft/2020-12/schema`, an identifier), the SARIF schema name in `--format sarif` output
+(`https://json.schemastore.org/sarif-2.1.0.json`, an identifier), the Claude Code docs pages (`https://code.claude.com/docs/en/…`)
+and rule pages (`https://crafthall.dev/checks/…`) that `crafthall explain` and the SARIF help text name, the sample
+checks (`https://crafthall.dev/samples/`) that "no agents found" points to, and Crafthall Optimize's support and releases
 links (`https://github.com/crafthall/optimize`) in its help text; Crafthall never opens any of them itself.
 Optimize's `compare` starts your own `claude` CLI only after you confirm.
 

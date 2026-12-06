@@ -3,8 +3,9 @@
 /* eslint-disable */
 
 // src/cli.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync3, realpathSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname3, join as join3, resolve as resolve2 } from "node:path";
+import { execFileSync as execFileSync3 } from "node:child_process";
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync3, realpathSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname3, join as join4, resolve as resolve2 } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // src/model.ts
@@ -918,7 +919,7 @@ var REQUIREMENT_FILES = {
 };
 var SHARED_HEADINGS = /* @__PURE__ */ new Set(["changelog", "sources", "history"]);
 var normHeading = (h) => h.toLowerCase().replace(/^\d+[a-z]?[.)]?\s*/, "").replace(/[`*_]/g, "").replace(/\s*\(.*\)\s*$/, "").trim();
-function checkConsistency(id, files, { read, appTags, base = `${HUB_DIR}/${id}` }) {
+function checkConsistency(id, files, { read, appTags, appFiles = () => ["package.json"], base = `${HUB_DIR}/${id}` }) {
   const problems = [];
   const add = (rule, file, message) => problems.push({ rule, file, message });
   const has = (p) => files.has(p);
@@ -973,7 +974,11 @@ function checkConsistency(id, files, { read, appTags, base = `${HUB_DIR}/${id}` 
         continue;
       }
       if (!tags) add("app", `${base}/README.md`, `${base}/README.md: names ${app}, which does not exist`);
-      else if (!tags.includes(`product:${id}`)) add("app", `${app}/package.json`, `${app}/package.json: named in ${base}/README.md but has no "product:${id}" Nx tag (add it to "nx": { "tags" } \u2013 Canon docs, layout.md "App tags")`);
+      else if (!tags.includes(`product:${id}`)) {
+        const files2 = appFiles(app);
+        const where = files2.length && files2.some((f) => f !== "package.json") ? files2.map((f) => f === "project.json" ? `${app}/project.json "tags"` : `${app}/package.json "nx": { "tags" }`).join(" or ") : '"nx": { "tags" }';
+        add("app", `${app}/${files2[0] || "package.json"}`, `${(files2.length ? files2 : ["package.json"]).map((f) => `${app}/${f}`).join(", ")}: named in ${base}/README.md but has no "product:${id}" Nx tag (add it to ${where} \u2013 Canon docs, layout.md "App tags")`);
+      }
     }
   }
   const pages = [...files].filter((p) => p.endsWith(".md") && !/^business-product\/features\/|^architecture-engineering\/decisions\/|^business-product\/business-plan\.md$/.test(p));
@@ -1017,31 +1022,50 @@ var ProjectJsonError = class extends Error {
   }
 };
 var packageJsonMessage = (file) => `${file}: not valid JSON \u2013 its Nx tags cannot be read; fix the file`;
-var projectTags = (source) => (projectDir) => {
-  const file = joinPath(projectDir, "package.json");
-  const text = source.read(file);
-  if (text == null) return null;
-  let pkg;
-  try {
-    pkg = JSON.parse(text);
-  } catch {
-    throw new ProjectJsonError(file);
+var PROJECT_TAG_FILES = ["package.json", "project.json"];
+var projectTagSources = (source) => (projectDir) => {
+  const files = [];
+  const from = /* @__PURE__ */ new Map();
+  for (const name of PROJECT_TAG_FILES) {
+    const file = joinPath(projectDir, name);
+    const text = source.read(file);
+    if (text == null) continue;
+    files.push(name);
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new ProjectJsonError(file);
+    }
+    const tags = name === "package.json" ? json?.nx?.tags : json?.tags;
+    if (Array.isArray(tags)) {
+      for (const t of tags) if (typeof t === "string" && !from.has(t)) from.set(t, name);
+    }
   }
-  const tags = pkg?.nx?.tags;
-  return Array.isArray(tags) ? tags : [];
+  return files.length ? { tags: [...from.keys()], files, from } : null;
+};
+var projectTags = (source) => (projectDir) => projectTagSources(source)(projectDir)?.tags ?? null;
+var projectTagFiles = (source) => (projectDir) => {
+  try {
+    return projectTagSources(source)(projectDir)?.files ?? [];
+  } catch (e) {
+    if (e instanceof ProjectJsonError) return [];
+    throw e;
+  }
 };
 function projects(source) {
   const out = [];
-  const tagsOf = projectTags(source);
+  const tagsOf = projectTagSources(source);
   for (const area of ["apps", "libs"]) {
     if (!source.isDir(area)) continue;
     for (const d of source.list(area).sort()) {
       const dir = `${area}/${d}`;
       try {
-        out.push({ dir, tags: tagsOf(dir), broken: false });
+        const found = tagsOf(dir);
+        out.push({ dir, tags: found?.tags ?? null, from: found?.from ?? /* @__PURE__ */ new Map(), broken: null });
       } catch (e) {
         if (!(e instanceof ProjectJsonError)) throw e;
-        out.push({ dir, tags: null, broken: true });
+        out.push({ dir, tags: null, from: /* @__PURE__ */ new Map(), broken: e.file });
       }
     }
   }
@@ -1049,7 +1073,7 @@ function projects(source) {
 }
 function taggedProjects(source) {
   const out = [];
-  for (const { dir, tags } of projects(source)) for (const t of tags || []) if (t.startsWith("product:")) out.push({ dir, product: t.slice("product:".length) });
+  for (const { dir, tags, from } of projects(source)) for (const t of tags || []) if (t.startsWith("product:")) out.push({ dir, product: t.slice("product:".length), file: `${dir}/${from.get(t) || "package.json"}` });
   return out;
 }
 function hubUpkeep(source, hubDir) {
@@ -1087,15 +1111,14 @@ function checkHub(source, { hubDir = resolveHubDir((p) => source.isDir(p)).hubDi
     };
     const existsHere = name === "_template" && template ? (p) => exists(p) || inTemplate(p) : exists;
     problems.push(...checkProduct(name, entries, { read, exists: existsHere, base: abs }));
-    if (!name.startsWith("_")) problems.push(...checkConsistency(name, new Set(entries.filter((e) => !e.dir).map((e) => e.path)), { read, appTags: projectTags(source), base: abs }));
+    if (!name.startsWith("_")) problems.push(...checkConsistency(name, new Set(entries.filter((e) => !e.dir).map((e) => e.path)), { read, appTags: projectTags(source), appFiles: projectTagFiles(source), base: abs }));
   }
-  for (const { dir, product } of taggedProjects(source)) {
+  for (const { product, file } of taggedProjects(source)) {
     if (only && product !== only) continue;
-    if (source.read(joinPath(hubDir, product, "README.md")) == null) problems.push({ rule: "tagged-without-hub", file: `${dir}/package.json`, message: `${dir}/package.json: tagged product:${product}, but ${hubDir}/${product}/README.md does not exist \u2013 create it with ${newCommand} ${product}` });
+    if (source.read(joinPath(hubDir, product, "README.md")) == null) problems.push({ rule: "tagged-without-hub", file, message: `${file}: tagged product:${product}, but ${hubDir}/${product}/README.md does not exist \u2013 create it with ${newCommand} ${product}` });
   }
-  for (const { dir, broken } of projects(source)) {
-    const file = `${dir}/package.json`;
-    if (broken && !problems.some((p) => p.rule === "package-json" && p.file === file)) problems.push({ rule: "package-json", file, message: packageJsonMessage(file) });
+  for (const { broken: file } of projects(source)) {
+    if (file && !problems.some((p) => p.rule === "package-json" && p.file === file)) problems.push({ rule: "package-json", file, message: packageJsonMessage(file) });
   }
   return { products, problems };
 }
@@ -1258,13 +1281,25 @@ var titleCase = (id) => id.split("-").map((w) => w.charAt(0).toUpperCase() + w.s
 function subSource(source, prefix) {
   return { read: (p) => source.read(joinPath(prefix, p)), list: (p) => source.list(joinPath(prefix, p)), isDir: (p) => source.isDir(joinPath(prefix, p)) };
 }
+var tagsIn = (json, file) => {
+  const tags = file === "package.json" ? json?.nx?.tags : json?.tags;
+  return Array.isArray(tags) ? tags : [];
+};
 function appProjects(source) {
   if (!source.isDir("apps")) return [];
-  return source.list("apps").sort().filter((d) => source.read(`apps/${d}/package.json`) != null).map((d) => {
-    const text = source.read(`apps/${d}/package.json`);
-    const pkg = JSON.parse(text);
-    return { dir: `apps/${d}`, names: [pkg.nx?.name, pkg.name, d].filter((x) => !!x), pkg, text };
-  });
+  const out = [];
+  for (const d of source.list("apps").sort()) {
+    const pkgText = source.read(`apps/${d}/package.json`);
+    const projText = source.read(`apps/${d}/project.json`);
+    if (pkgText == null && projText == null) continue;
+    const pkg = pkgText == null ? null : JSON.parse(pkgText);
+    const proj = projText == null ? null : JSON.parse(projText);
+    const file = proj && !pkg?.nx ? "project.json" : "package.json";
+    const names = [proj?.name, pkg?.nx?.name, pkg?.name, d].filter((x) => !!x);
+    const allTags = [.../* @__PURE__ */ new Set([...tagsIn(pkg, "package.json"), ...tagsIn(proj, "project.json")])];
+    out.push({ dir: `apps/${d}`, names, allTags, file, json: file === "project.json" ? proj : pkg, text: file === "project.json" ? projText : pkgText });
+  }
+  return out;
 }
 function hubRootReadmeText() {
   return "---\nupkeep: active\n---\n\n# Crafthall Canon\n\nOne folder per product, kept current in every change (Crafthall Canon, `@crafthall/canon`); set `upkeep: paused` above to stop updating the pages and keep them, `upkeep: active` to resume.\n";
@@ -1322,12 +1357,12 @@ function planNew(source, opts, { today = (/* @__PURE__ */ new Date()).toISOStrin
     if (!role) return errors.push(`--app ${project}: a second app needs its role \u2013 --app ${project}:<${ROLES.filter((r) => r !== "primary").join("|")}>`);
     if (!ROLES.includes(role)) return errors.push(`--app ${project}: unknown role "${role}" \u2013 use one of ${ROLES.join(", ")}`);
     if (role === "primary" && i > 0) return errors.push(`--app ${project}: only the first app is role:primary`);
-    const tags = Array.isArray(p.pkg.nx?.tags) ? p.pkg.nx.tags : [];
+    const tags = p.allTags;
     const other = tags.find((t) => t.startsWith("product:") && t !== `product:${id}`);
     if (other) return errors.push(`--app ${project}: ${p.dir} is already tagged ${other} \u2013 a project belongs to one product`);
     const oldRole = tags.find((t) => t.startsWith("role:") && t !== `role:${role}`);
     if (oldRole) return errors.push(`--app ${project}: ${p.dir} already has ${oldRole}`);
-    if (JSON.stringify(p.pkg, null, 2) + "\n" !== p.text) return errors.push(`--app ${project}: ${p.dir}/package.json is not in standard 2-space JSON format \u2013 add the tags product:${id} and role:${role} by hand`);
+    if (JSON.stringify(p.json, null, 2) + "\n" !== p.text) return errors.push(`--app ${project}: ${p.dir}/${p.file} is not in standard 2-space JSON format \u2013 add the tags product:${id} and role:${role} by hand`);
     if (apps.some((a) => a.dir === p.dir)) return errors.push(`--app ${project}: given twice`);
     apps.push({ ...p, project, role, tags });
     return void 0;
@@ -1408,10 +1443,12 @@ ${plan.appendix != null ? `  ['${appendixFrom}', '${appendixTo}'],
     }
   }
   for (const a of apps) {
-    const pkg = structuredClone(a.pkg);
-    pkg.nx = pkg.nx || {};
-    pkg.nx.tags = [...a.tags.filter((t) => t !== `product:${id}` && t !== `role:${a.role}`), `product:${id}`, `role:${a.role}`];
-    actions.push({ kind: "edit", path: `${a.dir}/package.json`, text: JSON.stringify(pkg, null, 2) + "\n", note: `Nx tags product:${id}, role:${a.role}` });
+    const json = structuredClone(a.json);
+    const own = tagsIn(json, a.file).filter((t) => t !== `product:${id}` && t !== `role:${a.role}`);
+    const tags = [...own, `product:${id}`, `role:${a.role}`];
+    if (a.file === "project.json") json.tags = tags;
+    else json.nx = { ...json.nx || {}, tags };
+    actions.push({ kind: "edit", path: `${a.dir}/${a.file}`, text: JSON.stringify(json, null, 2) + "\n", note: `Nx tags product:${id}, role:${a.role}` });
   }
   return { errors: [], actions, summary: { id, name, dir, status, stageLabel, pages: [...present].sort(), apps: apps.map((a) => ({ dir: a.dir, role: a.role })), plan: plan?.id || null } };
 }
@@ -1603,6 +1640,516 @@ function planAgentRules(source, o = {}) {
   return { file: target.file, action: "append", text: `${target.text}${sep}${block}` };
 }
 
+// src/agent-targets.ts
+var AGENT_TOOLS = ["claude", "codex", "cursor", "copilot", "opencode"];
+var AGENTS_FILE = "AGENTS.md";
+var PORTABLE_SKILL_FILE = ".agents/skills/canon-upkeep/SKILL.md";
+var CURSOR_RULE_FILE = ".cursor/rules/canon.mdc";
+function parseAgentTools(value) {
+  const names = value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (names.includes("all")) return { tools: [...AGENT_TOOLS], unknown: [] };
+  const unknown = names.filter((n) => !AGENT_TOOLS.includes(n));
+  const tools = AGENT_TOOLS.filter((t) => names.includes(t));
+  return { tools, unknown };
+}
+function portableSkill({ hubDir = HUB_DIR, checkCommand = "canon check --all" } = {}) {
+  return [
+    "---",
+    "name: canon-upkeep",
+    `description: Use after any change to a product's code or behaviour \u2013 update its Crafthall Canon docs in ${hubDir}/<id>/ in the same change and run ${checkCommand}.`,
+    "---",
+    "",
+    "# Keep the product docs current (Crafthall Canon)",
+    "",
+    `Every product has one docs folder, \`${hubDir}/<id>/\`. Its README holds the status and the Changelog.`,
+    "",
+    "1. Find the product the change belongs to (the project tagged `product:<id>`, or the folder named in the hub README).",
+    "2. Update `business-product/features/<slug>.md` of every feature the change adds or changes, and its row in `business-product/features/README.md`.",
+    "3. A price, channel, gate or decision changed: update its page (`monetization.md`, `go-to-market.md`, `roadmap.md`, a decision record).",
+    "4. Fix any page the change made untrue.",
+    '5. Add one line to the hub README "Changelog": `- YYYY-MM-DD \u2013 what changed \u2013 <issue or PR>`.',
+    "6. No product impact (a refactor, tooling): write `no product doc change: <reason>` in the commit message or the pull request body instead.",
+    `7. Run \`${checkCommand}\` and fix every problem it reports. New pages stay \`status: draft\` until a person confirms them.`,
+    ""
+  ].join("\n");
+}
+function cursorRule({ hubDir = HUB_DIR, checkCommand = "canon check --all" } = {}) {
+  return ["---", `description: Crafthall Canon \u2013 keep ${hubDir}/<id>/ current with every change`, "alwaysApply: true", "---", "", `Follow the "Product docs (Crafthall Canon)" rules in @${AGENTS_FILE}: update the product's pages in \`${hubDir}/<id>/\` and its Changelog in the same change, then run \`${checkCommand}\`.`, ""].join("\n");
+}
+function blockIn(source, file, o) {
+  const block = agentRulesSnippet(o);
+  const text = source.read(file);
+  if (text == null) return { file, action: "create", text: block };
+  if (text.includes(AGENT_RULES_START.replace(/ v\d+ -->$/, "")) || text.includes(AGENT_RULES_END)) return { file, action: "present", text };
+  const sep = text === "" ? "" : text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
+  return { file, action: "append", text: `${text}${sep}${block}` };
+}
+var whole = (source, file, text) => source.read(file) != null ? { file, action: "present", text: source.read(file) } : { file, action: "create", text };
+function planAgentFiles(source, tools, o = {}) {
+  const plans = [];
+  if (tools.includes("claude")) plans.push(planAgentRules(source, o));
+  const others = tools.filter((t) => t !== "claude");
+  if (!others.length) return plans;
+  if (!plans.some((p) => p.file === AGENTS_FILE)) plans.push(blockIn(source, AGENTS_FILE, o));
+  plans.push(whole(source, PORTABLE_SKILL_FILE, portableSkill(o)));
+  if (others.includes("cursor")) plans.push(whole(source, CURSOR_RULE_FILE, cursorRule(o)));
+  return plans;
+}
+
+// src/use-case-evidence.ts
+var decode = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, "&");
+var attr = (tag, name) => {
+  const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`).exec(tag);
+  return m ? decode(m[2] ?? m[3] ?? "") : null;
+};
+function readJUnit(xml) {
+  const tests = [];
+  const text = String(xml ?? "").replace(/<!--[\s\S]*?-->/g, "");
+  const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const tag = m[1];
+    const body = m[3] ?? "";
+    const name = attr(tag, "name") ?? "";
+    const cls = attr(tag, "classname");
+    const status = /<(failure|error)\b/.test(body) ? "failed" : /<skipped\b/.test(body) ? "skipped" : "passed";
+    tests.push({ id: cls ? `${cls} \u203A ${name}` : name, status });
+  }
+  const root = /<testsuites?\b([^>]*)>/.exec(text)?.[1] ?? "";
+  const revision = attr(root, "revision");
+  return { tests, revision: revision && revision.trim() ? revision.trim() : null };
+}
+var idPattern = (id) => new RegExp(`(?:^|[^A-Za-z0-9-])${id.replace(/[-]/g, "\\-")}(?![A-Za-z0-9]|-\\d)`);
+var sameRevision = (a, b) => {
+  const x = a.trim().toLowerCase();
+  const y = b.trim().toLowerCase();
+  if (x === y) return true;
+  const [s, l] = x.length < y.length ? [x, y] : [y, x];
+  return s.length >= 7 && l.startsWith(s);
+};
+function useCaseEvidence(useCases, run, revision) {
+  const rows = useCases.filter((uc) => uc.status === "current").map((uc) => {
+    const re = idPattern(uc.id);
+    const tests = run.tests.filter((t) => re.test(t.id));
+    const skipped = tests.filter((t) => t.status === "skipped").length;
+    let state;
+    if (!tests.length) state = "missing";
+    else if (tests.some((t) => t.status === "failed")) state = "failed";
+    else if (skipped === tests.length) state = "skipped";
+    else if (skipped) state = "partial";
+    else if (!run.revision || !revision) state = "unknown-revision";
+    else state = sameRevision(run.revision, revision) ? "passed" : "stale";
+    return { id: uc.id, title: uc.title, state, tests, revision: run.revision, verifiedBy: uc.fields["verified by"] ?? "" };
+  });
+  return { revision, runRevision: run.revision, useCases: rows, verified: rows.filter((r) => r.state === "passed").length, total: rows.length };
+}
+var short = (r) => r ? r.slice(0, 12) : "unknown";
+var SAY = {
+  passed: (e, at) => `passed at ${short(at)} \u2013 ${e.tests.length} test${e.tests.length === 1 ? "" : "s"}`,
+  failed: (e) => `failed \u2013 ${e.tests.filter((t) => t.status === "failed").length} of ${e.tests.length} test${e.tests.length === 1 ? "" : "s"} failed`,
+  skipped: (e) => `skipped \u2013 every matching test (${e.tests.length}) was skipped`,
+  partial: (e) => `incomplete \u2013 ${e.tests.filter((t) => t.status === "skipped").length} of ${e.tests.length} tests were skipped`,
+  missing: () => "no test names this use case in the results",
+  stale: (e, at) => `passed at ${short(e.revision)}, not at ${short(at)} \u2013 run the tests on this revision`,
+  "unknown-revision": () => "passed, but the results name no commit \u2013 pass --results-revision"
+};
+function formatEvidence(r) {
+  const lines = [`Use case evidence at ${short(r.revision)} (results from ${short(r.runRevision)}):`];
+  for (const e of r.useCases) {
+    lines.push(`  ${e.id} \xB7 ${e.title}: ${SAY[e.state](e, r.revision)}`);
+    for (const t of e.tests) lines.push(`    ${t.status.padEnd(7)} ${t.id}`);
+    if (e.state !== "passed" && e.verifiedBy) lines.push(`    Verified by (as written): ${e.verifiedBy}`);
+  }
+  lines.push(`${r.verified} of ${r.total} current use case${r.total === 1 ? "" : "s"} verified at this revision.`);
+  return lines;
+}
+
+// src/change-coupled.ts
+var NO_DOC_CHANGE = /no product doc change:[ \t]*([^\n\r]*\S)/i;
+function statedReason(text) {
+  for (const m of (text ?? "").matchAll(new RegExp(NO_DOC_CHANGE.source, "gi"))) {
+    const reason = m[1].trim().replace(/^`+|`+$/g, "").trim();
+    if (reason && !/^<[^>]*>$/.test(reason)) return reason;
+  }
+  return null;
+}
+var norm2 = (p) => p.replace(/\\/g, "/").replace(/^\.?\/+/, "");
+var under = (file, dir) => file.startsWith(`${norm2(dir).replace(/\/+$/, "")}/`);
+function isProjectDoc(file, dir) {
+  const rest = norm2(file).slice(norm2(dir).replace(/\/+$/, "").length + 1);
+  return /\.md$/i.test(rest) && !/(^|\/)src\//.test(rest);
+}
+function productsOf(file, projects2) {
+  const f = norm2(file);
+  return [...new Set(projects2.filter((p) => under(f, p.dir) && !isProjectDoc(f, p.dir)).map((p) => p.product))];
+}
+function checkChangeCoupled({ files, projects: projects2, text = null, hubDir = HUB_DIR }) {
+  const paths = [...new Set(files.map(norm2).filter(Boolean))];
+  const code = /* @__PURE__ */ new Map();
+  for (const f of paths) for (const id of productsOf(f, projects2)) code.set(id, [...code.get(id) ?? [], f]);
+  const hub = norm2(hubDir).replace(/\/+$/, "");
+  const products = [...code.keys()].sort().map((product) => {
+    const base = `${hub}/${product}/`;
+    const features = paths.filter((f) => f.startsWith(`${base}business-product/features/`) && /\/features\/[^/]+\.md$/.test(f) && !f.endsWith("/features/README.md"));
+    const changelog = paths.includes(`${base}README.md`);
+    return { product, code: code.get(product) ?? [], features, changelog, coupled: features.length > 0 && changelog };
+  });
+  const uncoupled = products.filter((p) => !p.coupled).map((p) => p.product);
+  const reason = statedReason(text);
+  return { ok: uncoupled.length === 0 || reason !== null, reason, products, uncoupled };
+}
+function changeCoupledProblems(result, hubDir = HUB_DIR) {
+  if (result.ok) return [];
+  const hub = norm2(hubDir).replace(/\/+$/, "");
+  return result.products.filter((p) => !p.coupled).map((p) => {
+    const missing = [p.features.length ? null : `a feature page ${hub}/${p.product}/business-product/features/<slug>.md`, p.changelog ? null : `the changelog ${hub}/${p.product}/README.md`].filter(Boolean);
+    return `${p.product}: ${p.code.length} code file(s) changed (e.g. ${p.code[0]}) without ${missing.join(" and ")} \u2013 update them, or state "no product doc change: <reason>" in the PR body or a commit message`;
+  });
+}
+
+// src/propose.ts
+var norm3 = (p) => p.replace(/\\/g, "/").replace(/^\.?\/+/, "").replace(/\/+$/, "");
+function setUpdated(text, today) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!m) return text;
+  const fm = /^updated:.*$/m.test(m[1]) ? m[1].replace(/^updated:.*$/m, `updated: ${today}`) : `${m[1]}
+updated: ${today}`;
+  return text.replace(m[0], m[0].replace(m[1], fm));
+}
+function addChangelogLine(text, line) {
+  const lines = text.split("\n");
+  const log = lines.findIndex((l) => /^##\s+Changelog\s*$/.test(l));
+  if (log < 0) {
+    const body = text.replace(/\n+$/, "");
+    return `${body}
+
+## Changelog
+
+${line}
+`;
+  }
+  let first = log + 1;
+  while (first < lines.length && lines[first].trim() === "") first++;
+  if (first === log + 1) lines.splice(first++, 0, "");
+  lines.splice(first, 0, line);
+  return lines.join("\n");
+}
+var statusOf = (text) => /^---\r?\n[\s\S]*?^status:\s*([a-z-]+)/m.exec(text)?.[1] ?? null;
+function syncCatalog(catalog, slug, status) {
+  return catalog.split("\n").map((row) => {
+    if (!row.startsWith("|") || !new RegExp(`\\]\\((?:\\./)?${slug}\\.md(?:#[^)]*)?\\)`).test(row)) return row;
+    const cells = row.split("|");
+    if (cells.length < 4) return row;
+    if (cells[2].trim() === status) return row;
+    cells[2] = ` ${status} `;
+    return cells.join("|");
+  }).join("\n");
+}
+function featureSlugs(source, base) {
+  return source.list(`${base}/business-product/features`).filter((f) => f.endsWith(".md") && f !== "README.md" && f !== "candidates.md").map((f) => f.replace(/\.md$/, "")).sort();
+}
+function proposeDocUpdate(input) {
+  const hubDir = norm3(input.hubDir ?? HUB_DIR);
+  const files = input.files.map(norm3);
+  const coupling = checkChangeCoupled({ files, projects: input.projects, hubDir });
+  const products = [];
+  const deltas = [];
+  const pending = coupling.products.filter((p) => !p.coupled);
+  const ref = input.ref?.trim() ? ` \u2013 ${input.ref.trim()}` : "";
+  const line = `- ${input.today} \u2013 ${input.summary.trim()}${ref}`;
+  const touch = (file, why, edit) => {
+    const existing = deltas.find((d) => d.file === file);
+    const before = existing?.after ?? input.source.read(file);
+    if (before == null) return;
+    const after = edit(before);
+    if (after === before) return;
+    if (existing) {
+      existing.after = after;
+      existing.why += `; ${why}`;
+    } else deltas.push({ file, before, after, why });
+  };
+  for (const p of pending) {
+    const base = `${hubDir}/${p.product}`;
+    const slugs = featureSlugs(input.source, base);
+    const named = (input.features ?? []).flatMap((f) => f.includes(":") ? f.startsWith(`${p.product}:`) ? [f.slice(p.product.length + 1)] : [] : pending.length === 1 ? [f] : []);
+    let chosen = [];
+    const matchedBy = [];
+    if (named.length) {
+      chosen = named.filter((s) => slugs.includes(s));
+      for (const s of chosen) matchedBy.push(`${s}: --feature`);
+      for (const s of named.filter((x) => !slugs.includes(x))) matchedBy.push(`${s}: no page ${base}/business-product/features/${s}.md`);
+    } else if (!p.features.length) {
+      for (const s of slugs) {
+        const text = input.source.read(`${base}/business-product/features/${s}.md`) ?? "";
+        const path = p.code.find((f) => text.includes(f));
+        const inPath = p.code.find((f) => f.split(/[/.]/).includes(s) || f.includes(`/${s}/`) || f.includes(`${s}.`));
+        if (path) matchedBy.push(`${s}: names ${path}`);
+        else if (inPath) matchedBy.push(`${s}: slug in ${inPath}`);
+        if (path || inPath) chosen.push(s);
+      }
+    }
+    const ask = !chosen.length && !p.features.length ? `no feature page of ${p.product} names the changed code (${p.code.slice(0, 3).join(", ")}${p.code.length > 3 ? ", \u2026" : ""}) \u2013 give --feature ${pending.length > 1 ? `${p.product}:` : ""}<slug> (one of ${slugs.join(", ") || "none yet"})` : null;
+    products.push({ product: p.product, features: chosen, matchedBy, ask });
+    for (const slug of p.features.length ? [] : chosen) {
+      const file = `${base}/business-product/features/${slug}.md`;
+      touch(file, `updated: ${input.today} and a Changelog line`, (t) => addChangelogLine(setUpdated(t, input.today), line));
+      const status = statusOf(input.source.read(file) ?? "");
+      if (status) touch(`${base}/business-product/features/README.md`, `catalog row of ${slug} shows status ${status}`, (t) => syncCatalog(t, slug, status));
+    }
+    if (!p.changelog && (chosen.length || p.features.length)) touch(`${base}/README.md`, "hub Changelog line", (t) => addChangelogLine(t, line));
+  }
+  return { coupling, products, deltas };
+}
+var filesAfter = (files, p) => [.../* @__PURE__ */ new Set([...files.map(norm3), ...p.deltas.map((d) => d.file)])];
+function unifiedDiff(file, before, after) {
+  const linesOf = (t) => t === "" ? [] : t.endsWith("\n") ? t.slice(0, -1).split("\n") : t.split("\n");
+  const a = linesOf(before);
+  const b = linesOf(after);
+  const noNlA = before !== "" && !before.endsWith("\n");
+  const noNlB = after !== "" && !after.endsWith("\n");
+  const n = a.length;
+  const m = b.length;
+  const eq = (i2, j2) => a[i2] === b[j2] && (i2 === n - 1 && noNlA) === (j2 === m - 1 && noNlB);
+  const lcs = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i2 = n - 1; i2 >= 0; i2--) for (let j2 = m - 1; j2 >= 0; j2--) lcs[i2][j2] = eq(i2, j2) ? lcs[i2 + 1][j2 + 1] + 1 : Math.max(lcs[i2 + 1][j2], lcs[i2][j2 + 1]);
+  const ops = [];
+  let i = 0;
+  let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && eq(i, j)) ops.push({ t: " ", s: a[i], ai: i++, bi: j++ });
+    else if (j < m && (i >= n || lcs[i][j + 1] >= lcs[i + 1][j])) ops.push({ t: "+", s: b[j], ai: i, bi: j++ });
+    else ops.push({ t: "-", s: a[i], ai: i++, bi: j });
+  }
+  const out = [`--- a/${file}`, `+++ b/${file}`];
+  const C = 3;
+  let k = 0;
+  while (k < ops.length) {
+    if (ops[k].t === " ") {
+      k++;
+      continue;
+    }
+    const start = Math.max(0, k - C);
+    let end = k;
+    for (let x = k; x < ops.length; x++) {
+      if (ops[x].t !== " ") end = x;
+      else if (x - end > 2 * C) break;
+    }
+    const stop = Math.min(ops.length, end + C + 1);
+    const hunk = ops.slice(start, stop);
+    const aStart = hunk[0].ai;
+    const bStart = hunk[0].bi;
+    const aLen = hunk.filter((o) => o.t !== "+").length;
+    const bLen = hunk.filter((o) => o.t !== "-").length;
+    out.push(`@@ -${aLen ? aStart + 1 : aStart},${aLen} +${bLen ? bStart + 1 : bStart},${bLen} @@`);
+    for (const o of hunk) {
+      out.push(`${o.t}${o.s}`);
+      const lastA = o.t !== "+" && o.ai === n - 1 && noNlA;
+      const lastB = o.t !== "-" && o.bi === m - 1 && noNlB;
+      if (lastA || lastB) out.push("\\ No newline at end of file");
+    }
+    k = stop;
+  }
+  return `${out.join("\n")}
+`;
+}
+function formatProposal(p) {
+  const lines = [];
+  if (!p.coupling.products.length) return ["No product code changed: nothing to propose."];
+  for (const c of p.coupling.products) {
+    const pp = p.products.find((x) => x.product === c.product);
+    if (c.coupled) lines.push(`${c.product}: docs already updated in this change (${c.features.join(", ")} and the changelog).`);
+    else if (pp?.ask) lines.push(`${c.product}: ${pp.ask}`);
+    else lines.push(`${c.product}: ${c.code.length} code file(s) changed \u2013 proposing ${pp?.features.length ? pp.features.map((s) => `features/${s}.md`).join(", ") : "the changelog"}${pp?.matchedBy.length ? ` (${pp.matchedBy.join("; ")})` : ""}`);
+  }
+  for (const d of p.deltas) lines.push("", `# ${d.file}: ${d.why}`, unifiedDiff(d.file, d.before, d.after).replace(/\n$/, ""));
+  return lines;
+}
+
+// src/static-view.ts
+function changelogLines(readme) {
+  const lines = String(readme ?? "").split(/\r?\n/);
+  const at = lines.findIndex((l) => /^##\s+Changelog\s*$/.test(l));
+  if (at < 0) return [];
+  const out = [];
+  for (const l of lines.slice(at + 1)) {
+    if (/^##?\s/.test(l)) break;
+    const m = /^\s*[-*]\s+(.*\S)\s*$/.exec(l);
+    if (m) out.push(m[1]);
+  }
+  return out;
+}
+function staticHub(source, o) {
+  const report = hubReport(source, o);
+  return {
+    hubDir: report.hubDir,
+    generated: o.generated,
+    problems: report.counts.problems,
+    products: report.products.map((p) => ({
+      id: p.id,
+      name: p.name,
+      pitch: p.pitch,
+      stage: p.stageLabel ?? p.stage,
+      completeness: p.completeness,
+      features: p.features.map((f) => ({ slug: f.slug, title: f.title, status: f.status, updated: f.updated, summary: featureSummary(source.read(f.file) ?? "") })),
+      decisions: p.adrs.map((a) => ({ label: a.label, title: a.title, status: a.status, date: a.date })),
+      changelog: changelogLines(source.read(`${report.hubDir}/${p.id}/README.md`))
+    }))
+  };
+}
+var inline = (s) => escapeHtml(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");
+var CSS = `
+:root{color-scheme:light dark;--fg:#1d1d1f;--muted:#5f6368;--line:#d9dce1;--bg:#fff;--chip:#eef1f5}
+@media (prefers-color-scheme:dark){:root{--fg:#ececf1;--muted:#a4a8b0;--line:#3a3d44;--bg:#16171a;--chip:#2a2d33}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 24px 64px}h1{font-size:26px;margin:0 0 4px}h2{font-size:21px;margin:40px 0 4px}
+h3{font-size:16px;margin:24px 0 8px}p.meta,.muted{color:var(--muted)}nav a{margin-right:12px}
+table{width:100%;border-collapse:collapse;margin:4px 0 8px}th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--muted);font-weight:600}.chip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--chip);font-size:12.5px;white-space:nowrap}
+code{font:13px ui-monospace,Menlo,monospace}ul.log{padding-left:20px}ul.log li{margin:3px 0}section{border-top:1px solid var(--line);margin-top:32px}
+`;
+function renderStaticHub(h) {
+  const pct2 = (c) => c == null ? "not assessed" : `${Math.round(c * 100)} %`;
+  const product = (p) => {
+    const features = p.features.length ? `<table><thead><tr><th>Feature</th><th>Status</th><th>Updated</th><th>What it does</th></tr></thead><tbody>${p.features.map((f) => `<tr id="${escapeHtml(`${p.id}-feature-${f.slug}`)}"><td>${escapeHtml(f.title)}</td><td><span class="chip">${escapeHtml(f.status)}</span></td><td>${escapeHtml(f.updated ?? "\u2013")}</td><td>${inline(f.summary || "\u2013")}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">No feature page yet.</p>';
+    const decisions = p.decisions.length ? `<table><thead><tr><th>Record</th><th>Decision</th><th>Status</th><th>Date</th></tr></thead><tbody>${p.decisions.map((d) => `<tr><td>${escapeHtml(d.label)}</td><td>${escapeHtml(d.title)}</td><td><span class="chip">${escapeHtml(d.status)}</span></td><td>${escapeHtml(d.date ?? "\u2013")}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">No decision record yet.</p>';
+    const log = p.changelog.length ? `<ul class="log">${p.changelog.map((l) => `<li>${inline(l)}</li>`).join("")}</ul>` : '<p class="muted">No changelog line yet.</p>';
+    return `<section id="${escapeHtml(p.id)}"><h2>${escapeHtml(p.name)}</h2><p class="meta">${escapeHtml(p.id)} \xB7 ${escapeHtml(p.stage ?? "no stage")} \xB7 completeness ${pct2(p.completeness)}</p>${p.pitch ? `<p>${inline(p.pitch)}</p>` : ""}<h3>Features (${p.features.length})</h3>${features}<h3>Decisions (${p.decisions.length})</h3>${decisions}<h3>Changelog</h3>${log}</section>`;
+  };
+  const title = h.products.length === 1 ? `${h.products[0].name} \u2013 product docs` : "Product docs";
+  return [
+    "<!DOCTYPE html>",
+    '<html lang="en"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${escapeHtml(title)}</title>`,
+    `<style>${CSS.trim()}</style>`,
+    "</head><body><main>",
+    `<h1>${escapeHtml(title)}</h1>`,
+    `<p class="meta">${h.by === "canon view" ? "Live from" : "Built by canon build from"} <code>${escapeHtml(h.hubDir)}</code> on ${escapeHtml(h.generated)} \xB7 ${h.products.length} product${h.products.length === 1 ? "" : "s"} \xB7 ${h.problems ? `${h.problems} check problem${h.problems === 1 ? "" : "s"} \u2013 run canon check` : "canon check: no problem"}</p>`,
+    h.products.length > 1 ? `<nav>${h.products.map((p) => `<a href="#${escapeHtml(p.id)}">${escapeHtml(p.name)}</a>`).join("")}</nav>` : "",
+    ...h.products.map(product),
+    "</main></body></html>",
+    ""
+  ].join("\n");
+}
+var LIVE_EVENTS_PATH = "/__canon/events";
+function withLiveReload(html) {
+  const script = `<div id="canon-live" style="position:fixed;right:12px;bottom:12px;padding:2px 10px;border-radius:999px;font:12px system-ui,sans-serif;background:#e6f4ea;color:#137333">live</div><script>(()=>{const chip=document.getElementById('canon-live');const es=new EventSource("/__canon/events");es.onopen=()=>{chip.textContent='live';chip.style.background='#e6f4ea';chip.style.color='#137333'};es.onerror=()=>{chip.textContent='disconnected \u2013 is canon view still running?';chip.style.background='#fce8e6';chip.style.color='#a50e0e'};es.onmessage=(e)=>{if(e.data==='reload'){const y=scrollY;sessionStorage.setItem('canon-view-scroll',String(y));location.reload()}};const y=Number(sessionStorage.getItem('canon-view-scroll'));if(y){sessionStorage.removeItem('canon-view-scroll');scrollTo(0,y)}})();</script>`;
+  const at = html.lastIndexOf("</body>");
+  return at < 0 ? html + script : html.slice(0, at) + script + html.slice(at);
+}
+
+// src/view-node.ts
+import { createServer } from "node:http";
+import { existsSync as existsSync3, readdirSync as readdirSync3, statSync as statSync3 } from "node:fs";
+import { join as join3 } from "node:path";
+function hubSignature(dir) {
+  const out = [];
+  const walk = (d, rel) => {
+    let names;
+    try {
+      names = readdirSync3(d).sort();
+    } catch {
+      return;
+    }
+    for (const n of names) {
+      if (n === ".git" || n === "node_modules") continue;
+      const p = join3(d, n);
+      let st;
+      try {
+        st = statSync3(p);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) walk(p, `${rel}${n}/`);
+      else out.push(`${rel}${n}	${st.size}	${st.mtimeMs}`);
+    }
+  };
+  if (existsSync3(dir)) walk(dir, "");
+  return out.join("\n");
+}
+var LOCAL_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "localhost", "[::1]"]);
+function startView(o) {
+  const log = o.log ?? (() => {
+  });
+  const clients = /* @__PURE__ */ new Set();
+  const page = () => {
+    const today = o.today ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    try {
+      const model = staticHub(nodeSource(o.root), { hubDir: o.hubDir, only: o.only, today, generated: today, template: nodeSource(BUNDLED_TEMPLATE_DIR) });
+      if (!model.products.length) return { status: 404, html: withLiveReload(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>No product</title></head><body><p>No product folder in ${escapeHtml(o.hubDir)}${o.only ? ` named ${escapeHtml(o.only)}` : ""} yet. This page reloads when one appears.</p></body></html>`) };
+      return { status: 200, html: withLiveReload(renderStaticHub({ ...model, by: "canon view" })) };
+    } catch (e) {
+      return { status: 500, html: withLiveReload(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>canon view \u2013 error</title></head><body><p>The hub could not be read: ${escapeHtml(e instanceof Error ? e.message : String(e))}</p></body></html>`) };
+    }
+  };
+  const allowed = (req) => {
+    const h = String(req.headers.host ?? "").replace(/:\d+$/, "");
+    return LOCAL_HOSTS.has(h);
+  };
+  const server = createServer((req, res) => {
+    if (!allowed(req)) {
+      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("canon view answers only on this machine\n");
+      return;
+    }
+    const path = (req.url ?? "/").split("?")[0];
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.writeHead(405, { allow: "GET, HEAD" }).end();
+      return;
+    }
+    if (path === LIVE_EVENTS_PATH) {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+      res.write(": connected\n\n");
+      clients.add(res);
+      req.on("close", () => clients.delete(res));
+      return;
+    }
+    if (path === "/" || path === "/index.html") {
+      const { status, html } = page();
+      res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      res.end(req.method === "HEAD" ? void 0 : html);
+      return;
+    }
+    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found\n");
+  });
+  const hubAbs = join3(o.root, ...o.hubDir.split("/"));
+  let last = hubSignature(hubAbs);
+  const timer = setInterval(() => {
+    const now = hubSignature(hubAbs);
+    if (now === last) return;
+    last = now;
+    for (const c of clients) c.write("data: reload\n\n");
+    log(`hub changed \u2013 reloading ${clients.size} open page${clients.size === 1 ? "" : "s"}`);
+  }, o.intervalMs ?? 400);
+  const ping = setInterval(() => {
+    for (const c of clients) c.write(": ping\n\n");
+  }, 15e3);
+  timer.unref();
+  ping.unref();
+  return new Promise((resolveStart, rejectStart) => {
+    server.once("error", (e) => {
+      clearInterval(timer);
+      clearInterval(ping);
+      rejectStart(e);
+    });
+    server.listen(o.port ?? 4321, "127.0.0.1", () => {
+      const addr = server.address();
+      const port = typeof addr === "object" && addr ? addr.port : o.port ?? 4321;
+      resolveStart({
+        url: `http://127.0.0.1:${port}/`,
+        port,
+        viewers: () => clients.size,
+        close: () => new Promise((done) => {
+          clearInterval(timer);
+          clearInterval(ping);
+          for (const c of clients) c.end();
+          clients.clear();
+          server.close(() => done());
+          server.closeAllConnections?.();
+        })
+      });
+    });
+  });
+}
+
 // src/init.ts
 var INIT_SUMMARY_SCHEMA_VERSION = 1;
 var INIT_STEPS = ["scaffold", "bootstrap", "agent-rules", "hq-check", "optimize-baseline", "summary"];
@@ -1674,13 +2221,20 @@ function initProject(ports, o) {
   }
   if (agentRules !== true) steps.push({ id: "agent-rules", status: "skipped", message: agentRules });
   else {
-    const plan = planAgentRules(ports.source(), o);
-    if (plan.action === "present") steps.push({ id: "agent-rules", status: "done", message: `already in ${plan.file} \u2013 left as it is` });
-    else {
+    const plans = planAgentFiles(ports.source(), o.agents?.length ? o.agents : ["claude"], o);
+    const todo = plans.filter((p) => p.action !== "present");
+    if (!todo.length) steps.push({ id: "agent-rules", status: "done", message: `already in ${plans.map((p) => p.file).join(", ")} \u2013 left as it is` });
+    else if (plans.length === 1) {
+      const plan = plans[0];
       if (!dryRun) ports.write(plan.file, plan.text);
       const what = plan.action === "create" ? [`create ${plan.file} with`, `created ${plan.file} with`] : [`append to ${plan.file}`, `appended to ${plan.file}`];
       steps.push({ id: "agent-rules", status: dryRun ? "dry-run" : "done", message: `${dryRun ? `would ${what[0]}` : what[1]} the Canon agent rules` });
       confirm.push(`Read the agent rules in ${plan.file} and commit them with the hub.`);
+    } else {
+      if (!dryRun) for (const p of todo) ports.write(p.file, p.text);
+      const verb = (p) => p.action === "create" ? dryRun ? "would create" : "created" : p.action === "append" ? dryRun ? "would append to" : "appended to" : "already in, left as it is:";
+      steps.push({ id: "agent-rules", status: dryRun ? "dry-run" : "done", message: `${dryRun ? "would write" : "wrote"} the Canon agent rules for ${(o.agents ?? []).join(", ")} (${todo.length} file(s))`, lines: plans.map((p) => `${verb(p)} ${p.file}`) });
+      confirm.push(`Read the agent files (${todo.map((p) => p.file).join(", ")}) and commit them with the hub.`);
     }
   }
   let hq;
@@ -1746,10 +2300,18 @@ function formatInitSummary(sum, label = "canon init") {
 // src/cli.ts
 var USAGE_NEW = 'usage: canon new <id> [--stage idea|validation|building|live] [--name "<Name>"] [--pitch "<one line>"] [--team <id>] [--app <nx-project>[:<role>]]... [--plan <business-plan-id>] [--issue <N>] [--dry-run] [--root <dir>]';
 var USAGE_CHECK = "usage: canon check <id>|--all [--json] [--root <dir>] [--hub-dir <dir>] [--plans-dir <dir>] [--today <YYYY-MM-DD>]";
-var USAGE_INIT = "usage: canon init <id> [the canon new options] [--json] [--hq <file>] [--no-hq] [--no-agent-rules] [--no-bootstrap]";
+var USAGE_INIT = "usage: canon init <id> [the canon new options] [--json] [--hq <file>] [--no-hq] [--no-agent-rules] [--agents claude,codex,cursor,copilot,opencode|all] [--no-bootstrap]";
+var USAGE_EVIDENCE = "usage: canon evidence <id> --results <junit.xml> [--results-revision <sha>] [--revision <sha>] [--json] [--root <dir>]";
+var USAGE_PROPOSE = 'usage: canon propose [--base <ref>] [--files <a,b>] [--summary "<text>"] [--ref <#N>] [--feature [<product>:]<slug>]... [--today <YYYY-MM-DD>] [--write] [--json] [--root <dir>]';
+var USAGE_BUILD = "usage: canon build <id>|--all [--out <file.html>] [--root <dir>] [--hub-dir <dir>] [--today <YYYY-MM-DD>]";
+var USAGE_VIEW = "usage: canon view <id>|--all [--port <n>] [--root <dir>] [--hub-dir <dir>] [--today <YYYY-MM-DD>]";
 var USAGE = `${USAGE_NEW}
 ${USAGE_CHECK}
 ${USAGE_INIT}
+${USAGE_EVIDENCE}
+${USAGE_PROPOSE}
+${USAGE_BUILD}
+${USAGE_VIEW}
 usage: canon --version`;
 var EXIT_INTERNAL = 3;
 function guarded(label, err, run) {
@@ -1801,7 +2363,7 @@ function check(argv, { root: defaultRoot = process.cwd(), label = "canon check",
   if (only && all) return fail("give a product id or --all, not both");
   if (!only && !all) return fail("missing <id> or --all");
   if (hubDir == null) hubDir = hubDirOf(root, label, err);
-  if (only && !existsSync3(join3(root, hubDir, only))) {
+  if (only && !existsSync4(join4(root, hubDir, only))) {
     err(`${label} \u2013 no product folder ${hubDir}/${only} (${usage})`);
     return 2;
   }
@@ -1882,6 +2444,7 @@ function init(argv, o) {
   let noHq = false;
   let agentRules = o.agentRules ?? true;
   let bootstrap = o.bootstrap ?? "repo";
+  let agents = ["claude"];
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -1889,7 +2452,15 @@ function init(argv, o) {
     else if (a === "--no-hq") noHq = true;
     else if (a === "--no-agent-rules") agentRules = "turned off (--no-agent-rules)";
     else if (a === "--no-bootstrap") bootstrap = { skip: "turned off (--no-bootstrap)" };
-    else if (a === "--hq") {
+    else if (a === "--agents") {
+      const v = argv[++i];
+      const parsedTools = v == null || v.startsWith("--") ? null : parseAgentTools(v);
+      if (!parsedTools || parsedTools.unknown.length || !parsedTools.tools.length) {
+        err(`${initLabel} \u2013 --agents needs a list of ${AGENT_TOOLS.join(", ")} or all${parsedTools?.unknown.length ? `, not ${parsedTools.unknown.join(", ")}` : ""} (${initUsage})`);
+        return 2;
+      }
+      agents = parsedTools.tools;
+    } else if (a === "--hq") {
       const v = argv[++i];
       if (v == null || v.startsWith("--")) {
         err(`${initLabel} \u2013 --hq needs a file (${initUsage})`);
@@ -1917,7 +2488,7 @@ ${initUsage}`);
     files: o.ports?.files ?? (() => listRepoFiles(root)),
     source: () => nodeSource(root),
     write: (p, text) => {
-      const f = join3(root, p);
+      const f = join4(root, p);
       mkdirSync2(dirname3(f), { recursive: true });
       writeFileSync2(f, text);
     },
@@ -1933,10 +2504,242 @@ ${initUsage}`);
       return { problems: report.problems.map((x) => x.message), completeness: p?.completeness ?? null, findings: (p?.findings || []).map((f) => f.text) };
     }
   };
-  const summary = initProject(ports, { today, dryRun: parsed.opts.dryRun, agentRules, bootstrap, bootstrapHint: o.bootstrapHint, hqCommand: o.hqCommand, hubDir, checkCommand: o.checkCommand, label: initLabel });
+  const summary = initProject(ports, { today, dryRun: parsed.opts.dryRun, agentRules, agents, bootstrap, bootstrapHint: o.bootstrapHint, hqCommand: o.hqCommand, hubDir, checkCommand: o.checkCommand, label: initLabel });
   if (json) log(JSON.stringify(summary, null, 2));
   else (summary.ok ? log : err)(formatInitSummary(summary, initLabel));
   return summary.ok ? 0 : 1;
+}
+function runEvidence(argv, o = {}) {
+  const err = o.err ?? console.error;
+  const log = o.log ?? console.log;
+  const label = "canon evidence";
+  return guarded(label, err, () => {
+    let id = null;
+    let results = null;
+    let runRev = null;
+    let rev = null;
+    let json = false;
+    let root = o.root ?? process.cwd();
+    const fail = (msg) => {
+      err(`${label} \u2013 ${msg} (${USAGE_EVIDENCE})`);
+      return 2;
+    };
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i];
+      if (a === "--json") json = true;
+      else if (a === "--results" || a === "--results-revision" || a === "--revision" || a === "--root") {
+        const v = argv[++i];
+        if (v == null || v.startsWith("--")) return fail(`${a} needs a value`);
+        if (a === "--results") results = v;
+        else if (a === "--results-revision") runRev = v;
+        else if (a === "--revision") rev = v;
+        else root = resolve2(v);
+      } else if (a.startsWith("--")) return fail(`unknown option ${a}`);
+      else if (id == null) id = a;
+      else return fail(`unexpected argument "${a}"`);
+    }
+    if (!id) return fail("missing <id>");
+    if (!results) return fail("missing --results <junit.xml>");
+    const hubDir = hubDirOf(root, label, err);
+    const page = join4(root, hubDir, id, "business-product", "use-cases.md");
+    if (!existsSync4(page)) {
+      err(`${label} \u2013 ${hubDir}/${id} has no business-product/use-cases.md: no use case to show evidence for (${USAGE_EVIDENCE})`);
+      return 2;
+    }
+    const file = resolve2(root, results);
+    if (!existsSync4(file)) return fail(`no results file ${results}`);
+    const run = readJUnit(readFileSync3(file, "utf8"));
+    if (!run.tests.length) return fail(`${results} holds no JUnit test case`);
+    if (runRev) run.revision = runRev;
+    if (!rev) {
+      try {
+        rev = execFileSync3("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
+      } catch {
+        rev = null;
+      }
+    }
+    const report = useCaseEvidence(readUseCases(readFileSync3(page, "utf8")), run, rev);
+    if (json) log(JSON.stringify({ schemaVersion: 1, product: id, ...report }, null, 2));
+    else log(formatEvidence(report).join("\n"));
+    return report.verified === report.total ? 0 : 1;
+  });
+}
+function runPropose(argv, o = {}) {
+  const err = o.err ?? console.error;
+  const log = o.log ?? console.log;
+  const label = "canon propose";
+  return guarded(label, err, () => {
+    let base = "HEAD";
+    let files = null;
+    let summary = null;
+    let ref = null;
+    const features = [];
+    let today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    let write = false;
+    let json = false;
+    let root = o.root ?? process.cwd();
+    const fail = (msg) => {
+      err(`${label} \u2013 ${msg} (${USAGE_PROPOSE})`);
+      return 2;
+    };
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i];
+      if (a === "--write") write = true;
+      else if (a === "--json") json = true;
+      else if (["--base", "--files", "--summary", "--ref", "--feature", "--today", "--root"].includes(a)) {
+        const v = argv[++i];
+        if (v == null || v.startsWith("--") && a !== "--summary") return fail(`${a} needs a value`);
+        if (a === "--base") base = v;
+        else if (a === "--files") files = v.split(",").map((f) => f.trim()).filter(Boolean);
+        else if (a === "--summary") summary = v;
+        else if (a === "--ref") ref = v;
+        else if (a === "--feature") features.push(v);
+        else if (a === "--today") {
+          if (!isIsoDate(v)) return fail(`--today must be a date YYYY-MM-DD, got "${v}"`);
+          today = v;
+        } else root = resolve2(v);
+      } else return fail(a.startsWith("--") ? `unknown option ${a}` : `unexpected argument "${a}"`);
+    }
+    const git = (...args) => execFileSync3("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    if (!files) {
+      try {
+        files = [...git("diff", "--name-only", base).split("\n"), ...git("ls-files", "--others", "--exclude-standard").split("\n")].map((f) => f.trim()).filter(Boolean);
+      } catch (e) {
+        return fail(`git diff against ${base} failed: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      }
+    }
+    if (summary == null && base !== "HEAD") {
+      try {
+        summary = git("log", "-1", "--format=%s", `${base}..HEAD`).trim() || null;
+      } catch {
+        summary = null;
+      }
+    }
+    const hubDir = hubDirOf(root, label, err);
+    const source = nodeSource(root);
+    const projects2 = taggedProjects(source).map(({ dir, product }) => ({ dir, product }));
+    const proposal = proposeDocUpdate({ files, projects: projects2, source, today, summary: summary ?? "<what changed, in the product's words>", ref, features, hubDir });
+    const asks = proposal.products.filter((p) => p.ask);
+    if (proposal.deltas.length && summary == null) err(`${label} \u2013 note: no --summary; the changelog lines say "<what changed, \u2026>" \u2013 rewrite them before you commit`);
+    if (!write) {
+      if (json) log(JSON.stringify({ schemaVersion: 1, ok: !asks.length, products: proposal.products, coupling: proposal.coupling, deltas: proposal.deltas.map((d) => ({ file: d.file, why: d.why, diff: unifiedDiff(d.file, d.before, d.after) })) }, null, 2));
+      else log(formatProposal(proposal).join("\n"));
+      return asks.length ? 1 : 0;
+    }
+    for (const d of proposal.deltas) writeFileSync2(join4(root, d.file), d.after);
+    const after = checkChangeCoupled({ files: filesAfter(files, proposal), projects: projects2, hubDir });
+    const problems = changeCoupledProblems(after, hubDir);
+    if (json) log(JSON.stringify({ schemaVersion: 1, ok: after.ok, written: proposal.deltas.map((d) => d.file), products: proposal.products, coupling: after }, null, 2));
+    else {
+      for (const d of proposal.deltas) log(`wrote ${d.file} \u2013 ${d.why}`);
+      for (const p of asks) log(`${p.product}: ${p.ask}`);
+      log(after.ok ? "Change-coupled check: OK \u2013 every product whose code changed has its feature page and changelog in this change." : `Change-coupled check: still failing
+${problems.map((l) => `  ${l}`).join("\n")}`);
+    }
+    return after.ok ? 0 : 1;
+  });
+}
+function runBuild(argv, o = {}) {
+  const err = o.err ?? console.error;
+  const log = o.log ?? console.log;
+  const label = "canon build";
+  return guarded(label, err, () => {
+    let only = null;
+    let all = false;
+    let out = "canon-hub.html";
+    let root = o.root ?? process.cwd();
+    let hubDir = null;
+    let today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const fail = (msg) => {
+      err(`${label} \u2013 ${msg} (${USAGE_BUILD})`);
+      return 2;
+    };
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i];
+      if (a === "--all") all = true;
+      else if (a === "--out" || a === "--root" || a === "--hub-dir" || a === "--today") {
+        const v = argv[++i];
+        if (v == null || v.startsWith("--")) return fail(`${a} needs a value`);
+        if (a === "--out") out = v;
+        else if (a === "--root") root = resolve2(v);
+        else if (a === "--hub-dir") hubDir = v.replace(/\/+$/, "");
+        else {
+          if (!isIsoDate(v)) return fail(`--today must be a date YYYY-MM-DD, got "${v}"`);
+          today = v;
+        }
+      } else if (a.startsWith("--")) return fail(`unknown option ${a}`);
+      else if (only == null) only = a;
+      else return fail(`unexpected argument "${a}"`);
+    }
+    if (only && all) return fail("give a product id or --all, not both");
+    if (!only && !all) return fail("missing <id> or --all");
+    if (hubDir == null) hubDir = hubDirOf(root, label, err);
+    if (only && !existsSync4(join4(root, hubDir, only))) return fail(`no product folder ${hubDir}/${only}`);
+    const model = staticHub(nodeSource(root), { hubDir, only, today, generated: today, template: nodeSource(BUNDLED_TEMPLATE_DIR) });
+    if (!model.products.length) return fail(`no product folder in ${hubDir}`);
+    const file = resolve2(root, out);
+    mkdirSync2(dirname3(file), { recursive: true });
+    writeFileSync2(file, renderStaticHub(model));
+    log(`${label} \u2013 wrote ${file} (${model.products.length} product${model.products.length === 1 ? "" : "s"}, ${model.products.reduce((n, p) => n + p.features.length, 0)} features, ${model.products.reduce((n, p) => n + p.decisions.length, 0)} decisions); open it in a browser, no server needed`);
+    return 0;
+  });
+}
+function runView(argv, o = {}) {
+  const err = o.err ?? console.error;
+  const log = o.log ?? console.log;
+  const label = "canon view";
+  return guarded(label, err, () => {
+    let only = null;
+    let all = false;
+    let port = 4321;
+    let root = o.root ?? process.cwd();
+    let hubDir = null;
+    let today;
+    const fail = (msg) => {
+      err(`${label} \u2013 ${msg} (${USAGE_VIEW})`);
+      return 2;
+    };
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i];
+      if (a === "--all") all = true;
+      else if (["--port", "--root", "--hub-dir", "--today"].includes(a)) {
+        const v = argv[++i];
+        if (v == null || v.startsWith("--")) return fail(`${a} needs a value`);
+        if (a === "--port") {
+          if (!/^\d+$/.test(v) || Number(v) > 65535) return fail(`--port must be a number 0\u201365535, got "${v}"`);
+          port = Number(v);
+        } else if (a === "--root") root = resolve2(v);
+        else if (a === "--hub-dir") hubDir = v.replace(/\/+$/, "");
+        else {
+          if (!isIsoDate(v)) return fail(`--today must be a date YYYY-MM-DD, got "${v}"`);
+          today = v;
+        }
+      } else if (a.startsWith("--")) return fail(`unknown option ${a}`);
+      else if (only == null) only = a;
+      else return fail(`unexpected argument "${a}"`);
+    }
+    if (only && all) return fail("give a product id or --all, not both");
+    if (!only && !all) return fail("missing <id> or --all");
+    if (hubDir == null) hubDir = hubDirOf(root, label, err);
+    if (only && !existsSync4(join4(root, hubDir, only))) return fail(`no product folder ${hubDir}/${only}`);
+    if (!existsSync4(join4(root, hubDir))) return fail(`no hub folder ${hubDir}`);
+    startView({ root, hubDir, only, today, port, intervalMs: o.intervalMs, log: (l) => log(`${label} \u2013 ${l}`) }).then(
+      (view) => {
+        log(`${label} \u2013 ${only ? `${only}` : "every product"} at ${view.url} \u2013 reloads when ${hubDir} changes; Ctrl+C to stop`);
+        const stop = () => void view.close().then(() => process.exit(0));
+        if (!o.started) {
+          process.once("SIGINT", stop);
+          process.once("SIGTERM", stop);
+        }
+        o.started?.(view);
+      },
+      (e) => {
+        err(`${label} \u2013 cannot listen on 127.0.0.1:${port}: ${e.code === "EADDRINUSE" ? "the port is in use \u2013 pass --port <n>" : e.message}`);
+        process.exitCode = 1;
+      }
+    );
+    return 0;
+  });
 }
 function packageVersion() {
   return JSON.parse(readFileSync3(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -1951,6 +2754,10 @@ function main(argv, io = {}) {
   if (cmd === "new") return runNew(rest, io);
   if (cmd === "check") return runCheck(rest, io);
   if (cmd === "init") return runInit(rest, io);
+  if (cmd === "evidence") return runEvidence(rest, io);
+  if (cmd === "propose") return runPropose(rest, io);
+  if (cmd === "build") return runBuild(rest, io);
+  if (cmd === "view") return runView(rest, io);
   if (cmd === "--help" || cmd === "-h" || cmd === "help") {
     (io.log ?? console.log)(USAGE);
     return 0;
