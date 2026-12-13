@@ -6665,9 +6665,9 @@ var RULE_NOTES = {
     "precision": "not measured yet"
   },
   "cross-group-boundary": {
-    "fires": `One team document lets team B borrow team A's agents "for evaluation only"; another file has team B assign A's agent a build task.`,
+    "fires": `One group document lets group B borrow group A's agents "for evaluation only"; another file has group B give A's agent build work.`,
     "passes": "All files agree on who may borrow whom and for what.",
-    "fix": "Write the borrowing rule once (one team document) and align the other files with it.",
+    "fix": "Write the borrowing rule once (one group document) and align the other files with it.",
     "precision": "not measured yet"
   },
   "duplicate-identity": {
@@ -6732,7 +6732,7 @@ var RULE_NOTES = {
   },
   "missing-field": {
     "fires": ".claude/agents/reviewer.md has frontmatter with name: reviewer but no description: line.",
-    "passes": "Every agent file has name: and description:, and sets persona: / tools: whenever the rest of the team does.",
+    "passes": "Every agent file has name: and description:, and sets persona: / tools: whenever the other agents do.",
     "fix": "Add the missing field to the agent's frontmatter (description: first \u2013 Claude Code needs it to decide when to delegate).",
     "precision": "14/14 confirmed in a judged sample (100%)"
   },
@@ -6749,14 +6749,14 @@ var RULE_NOTES = {
     "precision": "1/1 confirmed in a judged sample (100%)"
   },
   "orphan-agent": {
-    "fires": ".claude/agents/archivist.md exists, but no agent, skill or team document names archivist.",
-    "passes": `Some other file (agent, skill with agent:, team document, or a .claude/commands/ file when the snapshot has it) names the agent, or the agent's own file names the slash command that dispatches it ("Invoked by /review-pr", "Dispatched by /apply Step 3", #633).`,
+    "fires": ".claude/agents/archivist.md exists, but no agent, skill or group document names archivist.",
+    "passes": `Some other file (agent, skill with agent:, group document, or a .claude/commands/ file when the snapshot has it) names the agent, or the agent's own file names the slash command that dispatches it ("Invoked by /review-pr", "Dispatched by /apply Step 3", #633).`,
     "fix": "Say who delegates to the agent and when, or remove it.",
     "precision": "9/15 confirmed in a judged sample (60%)"
   },
   "overlapping-roles": {
-    "fires": 'One duty line of each agent names the same task, also in other words ("Add Playwright browser tests that click through the checkout flow" / "Write end-to-end tests (Playwright, real browser) for every flow"), or the two jobs share specific subject terms (GDPR, consent, disclosures), or the files are near-copies.',
-    "passes": 'They share only generic run/report/check/step/protocol wording, tool words or boilerplate; a stated split by language ("For Go code" / "For Rust projects") or workflow step ("/apply Step 0" / "/apply Step 3"); one agent spawns the other; a lanes document splits the work; or the split is stated in both files.',
+    "fires": 'One duty line of each agent names the same duty, also in other words ("Add Playwright browser tests that click through the checkout flow" / "Write end-to-end tests (Playwright, real browser) for every flow"), or the two jobs share specific subject terms (GDPR, consent, disclosures), or the files are near-copies.',
+    "passes": 'They share only generic run/report/check/step/protocol wording, tool words or boilerplate; a stated split by language ("For Go code" / "For Rust code") or workflow step ("/apply Step 0" / "/apply Step 3"); one agent spawns the other; a lanes document splits the work; or the split is stated in both files.',
     "fix": "Split the work (say in each file what the other one does) or merge the agents.",
     "precision": "0/13 confirmed in a judged sample (0%)"
   },
@@ -6809,7 +6809,7 @@ var RULE_NOTES = {
     "precision": "not measured yet"
   },
   "unknown-settings-key": {
-    "fires": '"permisions": { \u2026 } (typo of permissions), skipDangerousModePermissionPrompt in the shared project file (read only from user, local or managed settings), mcpServers in a settings file.',
+    "fires": '"permisions": { \u2026 } (typo of permissions), skipDangerousModePermissionPrompt in the shared .claude/settings.json (read only from user, local or managed settings), mcpServers in a settings file.',
     "passes": "Every top-level key is a Claude Code setting of the project scope, or a key the rule does not know (often another tool's config, not reported).",
     "fix": "Rename the key, move it to the scope or file that reads it (.mcp.json for servers, CLAUDE.md for instructions), or remove it.",
     "precision": "2/2 confirmed in a judged sample (100%)"
@@ -6821,7 +6821,7 @@ var RULE_NOTES = {
     "precision": "1/1 confirmed in a judged sample (100%)"
   },
   "unresolved-skill": {
-    "fires": `.claude/agents/release-manager.md says "Before every release, run the relase-check skill" and the project skill is .claude/skills/release-check/ (medium: a near-miss); or an agent's skills: [brand-voice] names a skill no project folder, name:, command or built-in answers to (low: it may be a personal or plugin skill).`,
+    "fires": `.claude/agents/release-manager.md says "Before every release, run the relase-check skill" and the project skill is .claude/skills/release-check/ (medium: a near-miss); or an agent's skills: [brand-voice] names a skill no skill folder, name:, command or built-in answers to (low: it may be a personal or plugin skill).`,
     "passes": "The name is a project skill's folder name or its name: (with or without a leading /), a nested dir:name skill, a command, an agent id or a Claude Code built-in; or it is namespaced (plugin:skill); or the repo has no root project skill; or a skill file was listed without its text.",
     "fix": "Use the name the skill answers to (its folder or its name:), set name: in the skill meant, or create .claude/skills/<name>/SKILL.md; then scan again.",
     "precision": "not measured yet"
@@ -11870,8 +11870,8 @@ function check(snapshot, options = {}) {
 }
 
 // src/offline.ts
-var FREE_RULES_BUILD = true ? "f5b5bd7ab6087285" : "unbundled";
-var OFFLINE_VERSION = `offline-${true ? "0.10.0+a77c0414" : "0.0.0-dev"}`;
+var FREE_RULES_BUILD = true ? "e213ba9b0e815337" : "unbundled";
+var OFFLINE_VERSION = `offline-${true ? "0.10.1+12ca69e8" : "0.0.0-dev"}`;
 function tasksOf(body) {
   return Array.isArray(body?.tasks) ? body.tasks.filter((t) => typeof t === "string").slice(0, 10).map((t) => t.slice(0, 2e3)) : [];
 }
@@ -14338,7 +14338,7 @@ var runLogin = () => 2;
 var runLogout = () => 2;
 
 // src/cli.ts
-var VERSION = true ? "0.10.0+a77c0414" : "0.0.0-dev";
+var VERSION = true ? "0.10.1+12ca69e8" : "0.0.0-dev";
 var CHANNEL = true ? "public" : "dev";
 var VERSION_LABEL = `${VERSION} (${CHANNEL} channel)`;
 var STAMP = readBuildStamp(fileURLToPath2(new URL("./build-stamp.json", import.meta.url)));

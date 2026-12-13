@@ -81,7 +81,7 @@ The licences of the packages bundled into `viewer/`, as the build lists them.
 
 The app bundles dependencies which contain the following licenses:
 
-### @crafthall/canon - 0.10.0 (MIT)
+### @crafthall/canon - 0.10.1 (MIT)
 
 MIT License
 

@@ -166,7 +166,7 @@ How Canon works, in one picture:
 ```
 
 To see what Claude Code actually loads in a folder – which agent or skill wins when the same name exists in your user
-folder and the project, which settings key comes from where, which CLAUDE.md files load together – run
+folder and the repository, which settings key comes from where, which CLAUDE.md files load together – run
 `npx crafthall effective-config`.
 
 Command names: `/crafthall:<product>-<command>` runs the same command of that product's CLI (`/crafthall:optimize-usage`
@@ -279,6 +279,11 @@ npx crafthall --save-check before.json
 npx crafthall --save-check after.json
 npx crafthall compare before.json after.json
 ```
+
+**Tell us how it went.** Ran it on your own agents? The
+[First run on my agents](https://github.com/crafthall/plugins/issues/new?template=first-run.yml) form asks what the
+check showed and what you did with it – a clean result with nothing to fix counts too. Issues are public: no code or
+prompt text needed.
 
 **Machine-readable output.** `npx crafthall --json` prints `verdict`, `exitCode`, `scope`, `notChecked`, `result`
 (health score and findings) and `flows`: every flow of the workspace (a command in `.claude/commands/` or a skill with

@@ -2,6 +2,13 @@
 
 Every release of the Crafthall plugin and command-line client, newest first.
 
+## 0.10.1 – 2026-12-13
+
+- Crafthall 0.10.1: Crafthall, Crafthall Optimize and Crafthall Canon 0.10.1, released together.
+- Tell us how your first run went: the public repository has a "First run on my agents" issue form, linked from the README – what the check showed, whether it made sense without help, and what you did with it; a clean result counts too. No prompt text, code or private files are needed, and the form says so.
+- Same words everywhere: the rule notes `crafthall explain <rule>` shows say group where they said team, and duty where they said task, as the dashboard does.
+- No other changes to the check, Crafthall Optimize or Crafthall Canon: this release keeps all three on one version number.
+
 ## 0.10.0 – 2026-12-06
 
 - Crafthall 0.10.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.10.0, released together.

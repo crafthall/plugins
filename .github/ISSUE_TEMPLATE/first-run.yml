@@ -1,0 +1,78 @@
+name: First run on my agents
+description: You ran Crafthall on your own workspace. Tell us what it showed and what you did with it – a clean result counts too.
+title: "First run: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying Crafthall on your own agents. Each answer helps decide what to fix and what to build next, and a workspace with nothing to fix is a useful result as well.
+
+        This tracker is public: do not paste prompt text, code, secrets or the contents of private files. Agent and skill names are optional.
+  - type: dropdown
+    id: how
+    attributes:
+      label: How did you run it?
+      options:
+        - "npx crafthall in a terminal"
+        - "The Claude Code plugin (/crafthall:open)"
+        - "Both"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Crafthall version
+      description: The first line of `npx crafthall --version`, or the version on the dashboard's About page.
+      placeholder: "crafthall 0.10.0"
+  - type: input
+    id: workspace
+    attributes:
+      label: Your workspace, roughly
+      placeholder: "6 agents, 12 skills, 2 groups"
+  - type: dropdown
+    id: unaided
+    attributes:
+      label: Did you get to the first result without help?
+      options:
+        - "Yes"
+        - "Yes, after a detour (tell us where below)"
+        - "No, I got stuck (tell us where below)"
+    validations:
+      required: true
+  - type: textarea
+    id: first-hint
+    attributes:
+      label: The first hint you read
+      description: Which check was it, and was it right when you opened the file at the line it named?
+  - type: dropdown
+    id: action
+    attributes:
+      label: Did you change anything because of a hint?
+      options:
+        - "Yes, I changed a file"
+        - "No, the hint was wrong"
+        - "No, it was right but not worth changing"
+        - "No, there was nothing to fix"
+    validations:
+      required: true
+  - type: textarea
+    id: action-detail
+    attributes:
+      label: What did you change, or why not?
+  - type: textarea
+    id: map
+    attributes:
+      label: The Map
+      description: For a typical piece of work in your project, could you see which agent handles it, its group (if any) and the skill behind it? What was missing or confusing?
+  - type: dropdown
+    id: again
+    attributes:
+      label: Would you run the check or open the Map again?
+      options:
+        - "Yes"
+        - "Maybe"
+        - "No"
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
