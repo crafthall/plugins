@@ -175,8 +175,10 @@ is off unless you ask, and the report shows its estimated token cost first.
 
 ## Install
 
-You need [Claude Code](https://code.claude.com) and Node.js 20 or newer. Installing downloads Crafthall from GitHub, both the
-plugin and the terminal client (npx with git). After that, the check itself needs no network.
+The terminal client needs only Node.js 20 or newer: `npx crafthall --open` fetches it from npm, with no account and
+nothing to install first. The Claude Code plugin needs [Claude Code](https://code.claude.com) (the version is in
+[Use inside Claude Code](#use-inside-claude-code)) and Node.js 20 or newer; installing it downloads Crafthall from GitHub.
+After that, the check itself needs no network.
 Something does not start? Run `/crafthall:doctor` in Claude Code (or `npx crafthall doctor`) and see
 [Troubleshooting](#troubleshooting).
 

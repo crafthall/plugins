@@ -1,0 +1,1 @@
+import{t as e}from"./react-sySUN5R7.js";import{c as t,r as n}from"./x-B-zIbXAY.js";e();var r=n();function i({className:e,...n}){return(0,r.jsx)(`div`,{"data-slot":`skeleton`,"aria-hidden":`true`,className:t(`rounded-md bg-muted motion-safe:animate-pulse`,e),...n})}export{i as t};

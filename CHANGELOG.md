@@ -2,6 +2,17 @@
 
 Every release of the Crafthall plugin and command-line client, newest first.
 
+## 0.11.0 – 2026-12-14
+
+- Crafthall 0.11.0: Crafthall, Crafthall Optimize and Crafthall Canon 0.11.0, released together.
+- See what a change to your setup touches: every check keeps a snapshot of your agents, skills, commands, flows and settings (no setup value and no secret, only hashes of redacted values), and the next check says which agents changed, which flows they affect, what new risks the change brings in and what to check again. It shows in `crafthall --open` as a "Since your last check" card on the Overview and as New, Changed or Affected badges in Workflow, and in `crafthall compare` and the pull-request report as a "Setup changes" section.
+- Check again reads your files as they are now and compares them with your last stored check; if the files cannot be read again, it says why, with Try again.
+- A first look without agents: when a workspace has none, the check names two next steps – a sample agents map on this machine (`npx crafthall --sample --open`) or `/crafthall:create`.
+- Four sidebar tabs to start with: Overview, Map, Review and Workflow. The other tabs are one click away in Settings → Tabs; choices you saved stay as they are.
+- Workflow follows a command that runs another command, and an "ask the user" that a step forbids is no longer counted as a human step.
+- Secrets stay on your machine: before any file leaves it or reaches a snapshot, the value of every secret flag, key, header, URL password, PEM key and well-known token is replaced by `***`, in every common quote style and line ending; a large or broken settings file no longer slows the check down.
+- The site shows the run command, `npx crafthall --open`, on its first screen again.
+
 ## 0.10.1 – 2026-12-13
 
 - Crafthall 0.10.1: Crafthall, Crafthall Optimize and Crafthall Canon 0.10.1, released together.
